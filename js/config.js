@@ -56,5 +56,7 @@ TD.CONFIG = {
   firstPrepTime: 60,   // vor der ersten Welle etwas länger
   alarmTime: 2.2,      // Sirene, danach kommt der erste Angreifer
   earlyBonusEvery: 15, // je 15 gesparte Sekunden 1 Punkt, höchstens prepTime zählt
-  slowMotion: 0.12,    // Tempo, solange in der Welle eine Figur gewählt ist
+  slowMotion: 0.12,    // Tempo in Zeitlupe, wenn in der Welle eine Figur gewählt ist
+  slowTime: 2,         // so viele Sekunden reicht die Zeitlupe
+  slowRefill: 8,       // Sekunden, bis sie wieder ganz aufgeladen ist
 };

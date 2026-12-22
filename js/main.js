@@ -176,7 +176,16 @@
     ghost = null; refresh();
   }
   function choosePiece(piece) { selection = piece ? { piece } : null; ghost = null; refresh(); }
-  const slow = () => game.phase === 'wave' && !!selection?.piece && game.canMove();
+  // Zeitlupe: kurzer Vorrat, der sich nur ohne gewählte Figur wieder auflädt
+  let slowLeft = C.slowTime;
+  const slow = () => game.phase === 'wave' && !!selection?.piece && game.canMove() && slowLeft > 0;
+  function useSlow(dt) {
+    if (lesson) return; // die einmalige Anleitung kostet nichts
+    if (slow()) slowLeft = Math.max(0, slowLeft - dt);
+    else if (game.phase !== 'wave') slowLeft = C.slowTime;
+    else if (!selection?.piece) slowLeft = Math.min(C.slowTime, slowLeft + dt * C.slowTime / C.slowRefill);
+    $('go').style.setProperty('--slow', game.phase === 'wave' && game.canMove() ? slowLeft / C.slowTime : 0);
+  }
 
   // Beim ersten möglichen Schlagzug bremst das Spiel und zeigt, wie er geht
   function teachCapture(dt) {
@@ -419,6 +428,7 @@
       lastTick = game.phase === 'prep' ? count : 0;
       if (before === 'prep' && game.phase === 'wave') { sound.play('wave'); if (selection?.shop) selection = null; ghost = null; }
       teachCapture(dt);
+      useSlow(dt);
       if (hintTimer > 0 && (hintTimer -= dt) <= 0) { hint(game.phase === 'prep' ? nextHint : '', 6); nextHint = ''; }
       if (game.phase === 'won' || game.phase === 'lost') { selection = null; finish(); }
       refresh();

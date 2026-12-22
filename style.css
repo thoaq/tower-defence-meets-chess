@@ -52,6 +52,8 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 .card[aria-pressed=true] i { color: var(--ink); }
 #go { min-width: 170px; }
 #go b { font: 20px/1.2 var(--title); }
+#go { position: relative; overflow: hidden; }
+#go::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: #0d8f7c; transform: scaleX(var(--slow, 0)); transform-origin: left; }
 #go i { font-size: 15px; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
 #go.urgent { background: linear-gradient(#ff9d7a, #e0482f); border-color: #ffc2a8; }
 
