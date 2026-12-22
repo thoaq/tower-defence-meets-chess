@@ -14,7 +14,7 @@ globalThis.TD = globalThis.TD || {};
   const THEME = [[[0, 62, 6], [6, 64, 2], [8, 65, 8]], [[0, 69, 12], [12, 67, 4]], [[0, 65, 6], [6, 67, 2], [8, 70, 8]], [[0, 67, 12], [12, 64, 4]],
     [[0, 62, 4], [4, 65, 4], [8, 69, 8]], [[0, 70, 8], [8, 67, 8]], [[0, 65, 8], [8, 62, 8]], [[0, 61, 8], [8, 64, 8]]];
   // Ausgleich zwischen den Schüssen: Bauern feuern oft, Türme wuchtig
-  const BALANCE = { pawn: 1.6, bishop: 1.7, knight: 0.7, rook: 0.6, death: 0.9 };
+  const BALANCE = { pawn: 1.6, bishop: 1.7, knight: 0.7, rook: 0.6, queen: 0.8, death: 0.9 };
 
   TD.Sound = class {
     constructor() {
@@ -120,7 +120,7 @@ globalThis.TD = globalThis.TD || {};
     play(name, options = {}) {
       const { ctx } = this;
       if (!ctx || ctx.state !== 'running' || this.muted || this.effects === 0) return;
-      const gap = { pawn: 0.06, bishop: 0.07, knight: 0.09, rook: 0.1, death: 0.05, topple: 0.05 }[name] || 0.02;
+      const gap = { pawn: 0.06, bishop: 0.07, knight: 0.09, rook: 0.1, queen: 0.09, death: 0.05, topple: 0.05 }[name] || 0.02;
       if (ctx.currentTime - (this.last[name] ?? -1) < gap || this.voices > 130) return;
       this.last[name] = ctx.currentTime;
       this[`_${name}`](ctx.currentTime + 0.004, { pan: 0, level: 1, vary: 1 + (Math.random() - 0.5) * 0.09, ...options, vol: (options.vol ?? 1) * (BALANCE[name] ?? 1) });
@@ -169,6 +169,20 @@ globalThis.TD = globalThis.TD || {};
       this.tone(t, { f: 210 * vary, to: 42, glide: 0.18, gain: (0.55 + level * 0.07) * vol, dur: 0.36, pan, room: 0.35 });
       this.noise(t, { f: 2200, to: 260, q: 0.5, gain: 0.3 * vol, dur: 0.2, pan, room: 0.35 });
       this.tone(t, { f: 620 * vary, to: 160, type: 'triangle', gain: 0.12 * vol, dur: 0.12, pan });
+    }
+
+    _queen(t, { pan, vary, vol }) {
+      [587, 880, 1175].forEach((f, k) => this.tone(t, { f: f * vary * 1.5, to: f * vary, gain: (0.09 - k * 0.02) * vol, dur: 0.24, pan, room: 0.5 }));
+      this.tone(t, { f: 180, to: 70, gain: 0.25 * vol, dur: 0.18, pan, room: 0.3 });
+      this.noise(t, { f: 5000, to: 1500, q: 1, gain: 0.07 * vol, dur: 0.12, pan });
+    }
+    // Bosse
+    _leap(t, { pan }) { this.noise(t, { f: 300, to: 1600, q: 1.4, gain: 0.25, attack: 0.2, dur: 0.25, pan }); this.tone(t + 0.5, { f: 110, to: 45, gain: 0.5, dur: 0.25, pan, room: 0.4 }); }
+    _summon(t, { pan }) { [50, 53, 56, 59].forEach((n, k) => this.tone(t + k * 0.09, { f: note(n), type: 'sawtooth', cut: 900, gain: 0.13, attack: 0.03, dur: 0.6, pan, room: 0.7 })); }
+    _boss(t, { pan }) {
+      for (let k = 0; k < 9; k++) this.wood(t + k * 0.06 + (k % 3) * 0.015, { f: 330 + (k * 137) % 420, gain: 0.35, pan, room: 0.3 });
+      this.tone(t, { f: 150, to: 36, gain: 0.8, dur: 0.7, pan, room: 0.6 });
+      [62, 69, 74, 78].forEach((n, k) => this.bell(t + 0.45 + k * 0.08, { f: note(n), gain: 0.14, dur: 1.8 }));
     }
 
     // Besiegte Gegner klingen nach ihrem Material

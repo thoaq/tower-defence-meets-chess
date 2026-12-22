@@ -24,6 +24,18 @@
   if (!C.difficulties[settings.difficulty]) settings.difficulty = 'normal';
   const saveSettings = () => { try { localStorage.setItem('tdc-settings', JSON.stringify(settings)); } catch { /* egal */ } };
 
+  // Fortschritt: Sterne je Level und beste Wellenzahl im Endlosmodus je Schwierigkeit
+  const progress = { stars: {}, endless: {} };
+  try {
+    const saved = JSON.parse(localStorage.getItem('tdc-progress') || '{}');
+    for (const key of ['stars', 'endless']) if (saved[key] && typeof saved[key] === 'object') Object.assign(progress[key], saved[key]);
+  } catch { /* Speicher nicht verfügbar */ }
+  const saveProgress = () => { try { localStorage.setItem('tdc-progress', JSON.stringify(progress)); } catch { /* egal */ } };
+  const openAll = location.hash === '#alle-level'; // zum Testen: alles freigeschaltet
+  const unlocked = (n) => openAll || n === 1 || progress.stars[n - 1] > 0;
+  const nextLevel = () => { let n = 1; while (n < TD.LEVELS.length && progress.stars[n] > 0) n++; return n; };
+  const finished = () => openAll || progress.stars[TD.LEVELS.length] > 0;
+
   // ---- Ton ----
   const applySound = () => {
     sound.setVolumes({ effects: settings.effects / 100, music: settings.music / 100, muted: settings.muted });
@@ -47,7 +59,8 @@
   function hear(events) {
     for (const e of events) {
       if (e.kind === 'shot') sound.play(e.type, { ...placed(e.piece), level: e.piece.level });
-      else if (e.kind === 'death') sound.play('death', { ...placed(e.at), type: e.type });
+      else if (e.kind === 'death') sound.play(C.enemies[e.type].boss ? 'boss' : 'death', { ...placed(e.at), type: e.type });
+      else if (e.kind === 'leap' || e.kind === 'summon') sound.play(e.kind, placed(e.at));
       else if (e.kind === 'topple') sound.play('topple', placed(e.to));
       else if (e.kind === 'capture') sound.play('capture', placed(e.to));
       else if (e.kind === 'leak') sound.play('leak', placed(e.at));
@@ -55,12 +68,21 @@
   }
 
   // ---- Partie ----
-  function loadMap(size, seed) {
-    map = TD.generateMap(seed, size);
+  // mode: { kind: 'free', size } | { kind: 'campaign', level } | { kind: 'endless' }
+  let mode = { kind: 'free', size: settings.size }, bossSeen = null;
+  function loadMap(next, seed) {
+    mode = next;
+    map = mode.kind === 'campaign' ? TD.generateLevel(mode.level, seed)
+      : mode.kind === 'endless' ? TD.generateMap(seed ?? randomSeed(), 'E', C.endless)
+        : TD.generateMap(seed ?? randomSeed(), mode.size);
     newGame();
   }
   function newGame() {
+    // Im Endlosmodus kommen Wellen hinzu, ein Neustart beginnt wieder mit denselben
     game = new TD.Game(map, { ...settings, alarm: C.alarmTime });
+    bossSeen = null;
+    $('hud').dataset.cards = game.allowed.length;
+    for (const type of Object.keys(C.pieces)) $('buy-' + type).hidden = !game.allowed.includes(type);
     view.effects = [];
     selection = null; ghost = null; ended = false; speed = 1;
     lesson = null; lessonShown = false; nextHint = '';
@@ -70,12 +92,12 @@
     refresh();
   }
   // Große Karten zu prüfen dauert auf dem Handy einen Moment
-  function loadWithNotice(button, size, seed, done) {
-    const label = button.textContent;
+  function loadWithNotice(button, next, seed, done) {
+    const label = button.innerHTML;
     button.textContent = 'Karte wird erzeugt …'; button.disabled = true;
     setTimeout(() => {
-      loadMap(size, seed);
-      button.textContent = label; button.disabled = false;
+      loadMap(next, seed);
+      button.innerHTML = label; button.disabled = false;
       done();
     }, 40);
   }
@@ -109,10 +131,10 @@
     setText('s-lives', String(game.lives));
     setText('s-points', TD.formatPoints(game.points));
     setText('s-moves', String(game.moves));
-    setText('s-wave', `${game.wave + 1}/${map.waves.length}`);
+    setText('s-wave', map.extend ? String(game.wave + 1) : `${game.wave + 1}/${map.waves.length}`);
     for (const [type, p] of Object.entries(C.pieces)) {
       const b = $('buy-' + type);
-      b.disabled = !prep || game.points < p.cost;
+      b.disabled = !game.canBuy(type);
       b.setAttribute('aria-pressed', String(selection?.shop === type));
     }
     $('undo').disabled = !prep || !game.history.length;
@@ -141,7 +163,7 @@
       const count = {};
       for (const s of wave.spawns) count[s.type] = (count[s.type] || 0) + 1;
       setText('info', `Nächste Welle: ${TD.describe(count)}${game.toughness > 1.04 ? `, Zähigkeit ×${game.toughness.toFixed(1).replace('.', ',')}` : ''}`);
-    } else setText('info', game.canMove() ? 'Figur antippen für Zeitlupe und einen Zug. Gelber Ring: kann schlagen.' : 'Alle Züge verbraucht.');
+    } else setText('info', game.canMove() ? 'Figur antippen für Zeitlupe und einen Zug. Gelber Ring: kann schlagen.' : game.phase === 'wave' ? 'Alle Züge verbraucht.' : '');
   }
 
   // Knöpfe zum Verbessern, beim Bauern der Stufe 2 zum Umwandeln
@@ -170,7 +192,7 @@
   }
 
   function chooseShop(type) {
-    if (game.phase !== 'prep' || game.points < C.pieces[type].cost) return;
+    if (!game.canBuy(type)) return;
     selection = selection?.shop === type ? null : { shop: type };
     sound.play('click');
     ghost = null; refresh();
@@ -278,7 +300,7 @@
       if (selection.shop) {
         game.place(selection.shop, target.x, target.y);
         sound.play('place', { ...placed(target), type: selection.shop });
-        if (game.points < C.pieces[selection.shop].cost) selection = null;
+        if (!game.canBuy(selection.shop)) selection = null;
       } else { sound.play('move', { ...placed(target), type: selection.piece.type }); game.move(selection.piece, target.x, target.y); selection = null; }
       ghost = null; hint(''); refresh();
       return;
@@ -333,7 +355,7 @@
   mini.addEventListener('pointermove', (e) => { if (mini.hasPointerCapture(e.pointerId)) jump(e); });
 
   addEventListener('keydown', (e) => {
-    if (e.target.matches('input') || $('menu').open || $('end').open) return;
+    if (e.target.matches('input') || $('menu').open || $('end').open || $('brief').open) return;
     const types = Object.keys(C.pieces);
     if (types[e.key - 1]) chooseShop(types[e.key - 1]);
     else if (e.key === ' ') { e.preventDefault(); go(); }
@@ -363,52 +385,121 @@
 
   // ---- Menü ----
   let running = false;
+  const roman = ['I', 'II', 'III', 'IV', 'V'];
+  const star = (on) => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 2.6l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.5 9.6l6.6-.9z"/></svg>`;
+  const stars = (n) => [1, 2, 3].map((k) => star(k <= n)).join('');
+  const lock = '<svg viewBox="0 0 24 24" class="lock"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>';
+
+  function showPage(id) {
+    for (const page of ['home', 'campaign', 'setup']) $(page).hidden = page !== id;
+    $('menu').scrollTop = 0;
+    if (id === 'campaign') {
+      const total = Object.values(progress.stars).reduce((a, b) => a + b, 0), next = nextLevel();
+      $('star-count').textContent = `${total} von ${TD.LEVELS.length * 3} Sternen gesammelt`;
+      $('chapters').innerHTML = TD.CHAPTERS.map((c, k) => `<h2>${roman[k]}. ${c.name}</h2><div class="levels">${TD.LEVELS.filter((l) => l.chapter === k).map((l) => {
+        const open = unlocked(l.number), n = progress.stars[l.number] || 0;
+        return `<button class="level${l.number === next ? ' next' : ''}" id="level-${l.number}" data-level="${l.number}" ${open ? '' : 'disabled'} title="${l.name}" aria-label="Level ${l.number}, ${l.name}${open ? `, ${n} Sterne` : ', noch gesperrt'}"><b>${l.number}</b><span>${open ? stars(n) : lock}</span></button>`;
+      }).join('')}</div>`).join('');
+      $('level-' + next)?.scrollIntoView({ block: 'nearest' });
+    }
+    if (id === 'setup') { $('code').value = running && mode.kind === 'free' ? map.code : ''; $('code-error').hidden = true; }
+  }
   function openMenu() {
     paused = true;
-    $('resume').hidden = !running;
-    $('code').value = running ? map.code : '';
-    $('code-error').hidden = true;
+    $('resume').hidden = $('restart').hidden = !running;
+    $('to-campaign').classList.toggle('primary', !running);
+    const next = nextLevel(), best = Math.max(0, ...Object.values(progress.endless));
+    $('campaign-state').textContent = progress.stars[TD.LEVELS.length] ? 'Geschafft! Hole dir alle Sterne' : `Level ${next}: ${TD.LEVELS[next - 1].name}`;
+    $('to-endless').disabled = !finished();
+    $('endless-state').textContent = !finished() ? 'Nach der Kampagne' : best ? `Rekord: ${best} Wellen` : 'Wie lange hältst du durch?';
     for (const name of ['size', 'difficulty']) document.querySelector(`input[name=${name}][value="${settings[name]}"]`).checked = true;
     $('timed').checked = settings.timed; $('capture').checked = settings.capture;
+    showPage('home');
     if (!$('menu').open) $('menu').showModal();
   }
   function closeMenu() { $('menu').close(); paused = false; running = true; }
   $('menu-button').addEventListener('click', openMenu);
   $('resume').addEventListener('click', closeMenu);
-  $('menu').addEventListener('cancel', (e) => { e.preventDefault(); if (running) closeMenu(); });
+  $('restart').addEventListener('click', () => { newGame(); closeMenu(); });
+  $('menu').addEventListener('cancel', (e) => { e.preventDefault(); if ($('home').hidden) showPage('home'); else if (running) closeMenu(); });
+  document.querySelectorAll('.back').forEach((b) => b.addEventListener('click', () => showPage('home')));
+  $('to-campaign').addEventListener('click', () => showPage('campaign'));
+  $('to-free').addEventListener('click', () => showPage('setup'));
+  $('to-endless').addEventListener('click', (e) => loadWithNotice(e.currentTarget, { kind: 'endless' }, undefined, () => { closeMenu(); steerHint(); }));
+  document.querySelectorAll('input[name=difficulty]').forEach((r) => r.addEventListener('change', () => { settings.difficulty = r.value; saveSettings(); }));
+  for (const key of ['timed', 'capture']) $(key).addEventListener('change', (e) => { settings[key] = e.target.checked; saveSettings(); });
+  $('chapters').addEventListener('click', (e) => {
+    const b = e.target.closest('.level');
+    if (b && !b.disabled) startLevel(Number(b.dataset.level), b);
+  });
+  const steerHint = () => hint(matchMedia('(pointer: coarse)').matches ? 'Mit einem Finger verschieben, mit zwei Fingern zoomen' : 'Mit gedrückter Maus verschieben, mit dem Mausrad zoomen', 5);
+
   $('setup').addEventListener('submit', (e) => {
     e.preventDefault();
     settings.size = document.querySelector('input[name=size]:checked').value;
-    settings.difficulty = document.querySelector('input[name=difficulty]:checked').value;
-    settings.timed = $('timed').checked; settings.capture = $('capture').checked;
     const text = $('code').value.trim();
     // Der Code der laufenden Karte steht nur zum Abschreiben da
-    const typed = text && !(running && text === map.code) ? TD.fromCode(text) : null;
-    if (text && !(running && text === map.code) && !typed) { $('code-error').hidden = false; return; }
+    const same = running && mode.kind === 'free' && text === map.code;
+    const typed = text && !same ? TD.fromCode(text) : null;
+    if (text && !same && !typed) { $('code-error').hidden = false; return; }
     if (typed) settings.size = typed.size;
     saveSettings();
-    loadWithNotice(e.submitter || document.querySelector('#setup .primary'), settings.size, typed ? typed.seed : randomSeed(), () => {
-      closeMenu();
-      hint(matchMedia('(pointer: coarse)').matches ? 'Mit einem Finger verschieben, mit zwei Fingern zoomen' : 'Mit gedrückter Maus verschieben, mit dem Mausrad zoomen', 5);
-    });
+    loadWithNotice(e.submitter || document.querySelector('#setup .primary'), { kind: 'free', size: settings.size }, typed ? typed.seed : undefined, () => { closeMenu(); steerHint(); });
   });
 
+  // ---- Kampagne ----
+  function startLevel(level, button, seed) {
+    const from = button.closest('dialog');
+    loadWithNotice(button, { kind: 'campaign', level }, seed, () => {
+      const l = TD.LEVELS[level - 1];
+      paused = true; running = false;
+      from.close();
+      $('brief-chapter').textContent = `Kapitel ${roman[l.chapter]}: ${TD.CHAPTERS[l.chapter].name}`;
+      $('brief-title').textContent = `${level}. ${l.name}`;
+      $('brief-text').textContent = l.text;
+      $('brief-facts').textContent = `${l.waves} Wellen auf ${l.n}×${l.n} Feldern, ${game.movesPerWave} Züge pro Welle`;
+      view.icon($('brief-picture'), l.show);
+      $('brief').showModal();
+    });
+  }
+  $('brief-go').addEventListener('click', () => { $('brief').close(); paused = false; running = true; if (mode.level === 1) steerHint(); });
+  $('brief-menu').addEventListener('click', () => { $('brief').close(); openMenu(); });
+  $('brief').addEventListener('cancel', (e) => e.preventDefault());
+
+  // ---- Ende einer Partie ----
   function finish() {
     ended = true;
-    const won = game.phase === 'won', s = game.stats;
+    const won = game.phase === 'won', s = game.stats, { kind, level } = mode;
     sound.play(won ? 'won' : 'lost');
-    $('end-title').textContent = won ? 'Der König ist sicher' : 'Schachmatt';
-    $('end-text').textContent = won
-      ? `Alle ${map.waves.length} Wellen abgewehrt, ${game.lives} von ${C.lives} Leben übrig.`
-      : `Welle ${game.wave + 1} von ${map.waves.length} hat den König erreicht.`;
+    let title = won ? 'Der König ist sicher' : 'Schachmatt';
+    let text = won ? `Alle ${map.waves.length} Wellen abgewehrt, ${game.lives} von ${C.lives} Leben übrig.` : `Welle ${game.wave + 1} von ${map.waves.length} hat den König erreicht.`;
+    $('end-stars').hidden = !(won && kind === 'campaign');
+    if (won && kind === 'campaign') {
+      const n = TD.starsFor(game.lives);
+      progress.stars[level] = Math.max(progress.stars[level] || 0, n); saveProgress();
+      $('end-stars').innerHTML = stars(n);
+      if (level === TD.LEVELS.length) { title = 'Das Schachbrett gehört wieder dir'; text = 'Du hast die Kampagne geschafft. Der Endlosmodus ist jetzt offen.'; }
+    }
+    if (kind === 'endless') {
+      const best = progress.endless[settings.difficulty] || 0;
+      text = `Du hast ${game.wave} ${game.wave === 1 ? 'Welle' : 'Wellen'} abgewehrt. ${game.wave > best ? 'Das ist ein neuer Rekord!' : `Dein Rekord auf „${settings.difficulty}“: ${best}.`}`;
+      if (game.wave > best) { progress.endless[settings.difficulty] = game.wave; saveProgress(); }
+    }
+    $('end-title').textContent = title;
+    $('end-text').textContent = text;
     $('end-stats').textContent = `${s.kills} Gegner besiegt, davon ${s.captures} geschlagen. ${s.moves} Züge gemacht.`;
     $('end-code').textContent = map.code;
-    setTimeout(() => $('end').showModal(), 700);
+    $('end-code-line').hidden = kind !== 'free';
+    const forward = won && kind === 'campaign' && level < TD.LEVELS.length;
+    $('next').hidden = !forward;
+    $('again').classList.toggle('primary', !forward);
+    setTimeout(() => $('end').showModal(), 900);
   }
   const leaveEnd = (action) => () => { $('end').close(); action(); };
+  $('next').addEventListener('click', (e) => startLevel(mode.level + 1, e.currentTarget));
   $('again').addEventListener('click', leaveEnd(newGame));
-  $('fresh').addEventListener('click', (e) => loadWithNotice(e.currentTarget, map.size, randomSeed(), () => $('end').close()));
-  $('to-menu').addEventListener('click', leaveEnd(() => { running = false; openMenu(); }));
+  $('fresh').addEventListener('click', (e) => loadWithNotice(e.currentTarget, mode, randomSeed(), () => $('end').close()));
+  $('to-menu').addEventListener('click', leaveEnd(() => { const { kind } = mode; running = false; openMenu(); if (kind === 'campaign') showPage('campaign'); }));
   $('end').addEventListener('cancel', (e) => e.preventDefault());
 
   // ---- Spielschleife ----
@@ -427,6 +518,8 @@
       if (game.phase === 'prep' && game.timed && count <= 5 && count > 0 && count !== lastTick) sound.play('hurry');
       lastTick = game.phase === 'prep' ? count : 0;
       if (before === 'prep' && game.phase === 'wave') { sound.play('wave'); if (selection?.shop) selection = null; ghost = null; }
+      const boss = game.enemies.find((e) => C.enemies[e.type].boss);
+      if (boss && bossSeen !== boss.id) { bossSeen = boss.id; hint(`${C.enemies[boss.type].name} greift an!`, 4); sound.play('summon'); }
       teachCapture(dt);
       useSlow(dt);
       if (hintTimer > 0 && (hintTimer -= dt) <= 0) { hint(game.phase === 'prep' ? nextHint : '', 6); nextHint = ''; }
@@ -436,7 +529,8 @@
     hear(game.events);
     {
       const battle = game.phase === 'wave';
-      sound.setMood(battle, 1 - game.lives / C.lives, battle && (paused || slow() || !!lesson), battle ? C.alarmTime - 0.25 : ended ? 5 : 1.6);
+      const boss = battle && game.enemies.some((e) => C.enemies[e.type].boss);
+      sound.setMood(battle, Math.max(boss ? 0.5 : 0, 1 - game.lives / C.lives), battle && (paused || slow() || !!lesson), battle ? C.alarmTime - 0.25 : ended ? 5 : 1.6);
     }
     view.absorb(game.events, game);
 
@@ -457,7 +551,8 @@
     if (document.hidden && running && !ended && !paused) openMenu();
   });
 
-  loadMap(settings.size, randomSeed());
+  // Hinter dem Menü schwebt die Karte des nächsten Levels
+  loadMap({ kind: 'campaign', level: nextLevel() });
   openMenu();
   requestAnimationFrame(frame);
 

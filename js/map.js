@@ -116,7 +116,7 @@ globalThis.TD = globalThis.TD || {};
       const branch = walk(rng.pick(free), (k) => used.has(k) && !starts.includes(k) && (t > 150 || late(k)));
       if (branch && branch.length >= 2 && length(branch) >= 4) { link(branch); starts.push(branch[0]); }
     }
-    if (starts.length < 2) return null;
+    if (starts.length < Math.min(2, spec.entries)) return null;
 
     // Abzweigungen, die weiter vorn wieder einmünden (nie im Kreis)
     const reaches = (a, b, seen = new Set()) => {
@@ -189,34 +189,53 @@ globalThis.TD = globalThis.TD || {};
       const covered = TD.attackCells(map, [], { type: 'rook', x, y }).filter((c) => grid[c.y][c.x] === PATH);
       if (covered.length >= Math.min(6, n * 0.5)) lanes++;
     }
-    return nearPath >= pathCount * 0.75 && build >= n * n * 0.3 && lanes >= 2;
+    return nearPath >= pathCount * 0.75 && build >= n * n * 0.3 && (lanes >= 2 || (map.spec.pieces && !map.spec.pieces.includes('rook')));
   }
 
-  TD.generateMap = (seed, size) => {
-    const spec = TD.CONFIG.sizes[size];
-    let fallback = null;
-    for (let attempt = 0; attempt < 400; attempt++) {
+  // size: 'S', 'M', 'L' fürs freie Spiel. Kampagne und Endlosmodus geben ein eigenes spec mit.
+  // tested: Nummer eines bereits geprüften Versuchs, spart die Prüfung
+  TD.generateMap = (seed, size, spec = TD.CONFIG.sizes[size], tested = -1) => {
+    let fallback = null, good = null;
+    const begin = Date.now();
+    for (let attempt = Math.max(0, tested); attempt < 400; attempt++) {
       const map = tryMap(TD.random(seed * 31 + attempt * 7919 + size.charCodeAt(0)), spec);
-      if (!map || !isFair(map)) continue;
-      Object.assign(map, { seed, size, spec, code: TD.toCode(size, seed), attempt });
-      map.waves = TD.makeWaves(map);
+      if (!map) continue;
+      map.spec = spec;
+      if (!isFair(map)) continue;
+      Object.assign(map, { seed, size, code: TD.toCode(size, seed), attempt });
+      const next = waveMaker(map);
+      map.waves = Array.from({ length: Math.min(spec.waves, 8) }, () => next());
+      // Endlosmodus: weitere Wellen erst bei Bedarf
+      if (spec.waves === Infinity) map.extend = () => map.waves.push(next());
+      if (tested >= 0) return map;
       fallback = fallback || map;
       // Ein simulierter Spieler muss die Karte auf "schwer" und "normal" schaffen können
-      if (['schwer', 'normal'].every((difficulty) => TD.simulate(map, { difficulty }).phase === 'won')) return map;
+      const passes = (difficulty) => TD.simulate(map, { difficulty, until: spec.waves === Infinity ? 6 : Infinity }).phase !== 'lost';
+      const hard = passes('schwer'), normal = passes('normal');
+      if (hard && normal) return map;
+      // Langsame Geräte: ohne Karten-Code nach vier Sekunden mit "normal" zufrieden sein
+      if (normal) good = good || map;
+      if (!TD.CONFIG.sizes[size] && good && Date.now() - begin > 4000) return good;
     }
-    return fallback;
+    return good || fallback;
   };
 
   // ---- Angriffswellen ----
-  TD.makeWaves = (map) => {
+  function waveMaker(map) {
     const rng = TD.random(map.seed * 17 + map.attempt + 5);
     const { spec, routes } = map;
     const enemies = TD.CONFIG.enemies;
     // Jede Welle führt eine neue Gegnerart ein, die Reihenfolge ist je Karte anders
-    const arrivals = ['cone', ...rng.shuffle(['go', 'die', 'stack', 'domino'])];
-    let previous = [];
-    return Array.from({ length: spec.waves }, (_, w) => {
-      const late = w / Math.max(1, spec.waves - 1);
+    // In der Kampagne kommt zuerst, was im Level neu ist
+    const { debut, finale } = spec;
+    const arrivals = ['cone', ...rng.shuffle((spec.enemies || ['go', 'die', 'stack', 'domino']).filter((t) => t !== 'cone' && t !== debut))];
+    if (debut) arrivals.splice(1, 0, debut);
+    let previous = [], w = -1;
+    return () => {
+      w++;
+      const late = spec.waves === Infinity ? Math.min(1, w / 7) : w / Math.max(1, spec.waves - 1);
+      const last = w === spec.waves - 1;
+      const boss = last ? finale?.boss : spec.waves === Infinity && w % 5 === 4 ? ['tower', 'blackKnight', 'blackRook', 'blackQueen'][Math.floor(w / 5) % 4] : null;
       const count = Math.min(routes.length, spec.maxRoutes, late < 0.35 ? 1 : late < 0.75 ? 2 : spec.maxRoutes);
       // Möglichst andere Wege als in der letzten Welle
       const order = rng.shuffle(routes.map((_, i) => i))
@@ -229,12 +248,13 @@ globalThis.TD = globalThis.TD || {};
       for (const r of order) if (chosen.length < count && !chosen.includes(r)) chosen.push(r);
       previous = chosen;
 
-      let budget = spec.budget * spec.growth ** w;
+      let budget = spec.budget * spec.growth ** w * (boss ? 0.6 : 1);
       const known = arrivals.slice(0, w + 1), newest = arrivals[w];
       // Höchstens vier Arten je Welle, damit sie überschaubar bleibt
       const others = rng.shuffle(known.filter((t) => t !== newest && t !== 'cone')).slice(0, newest ? 2 : 3);
-      const mix = ['cone', 'cone', ...others, ...(newest && newest !== 'cone' ? [newest, newest] : [])];
-      const units = newest && newest !== 'cone' ? [newest] : [];
+      const only = last && finale?.only;
+      const mix = only ? [only] : ['cone', 'cone', ...others, ...(newest && newest !== 'cone' ? [newest, newest] : [])];
+      const units = !only && newest && newest !== 'cone' ? [newest] : [];
       budget -= units.reduce((sum, t) => sum + enemies[t].weight, 0);
       while (budget > 0) {
         const type = rng.pick(mix);
@@ -249,11 +269,12 @@ globalThis.TD = globalThis.TD || {};
       units.forEach((type, i) => {
         const lane = i % chosen.length, { group = 1, spacing = 0 } = enemies[type];
         for (let k = 0; k < group; k++) spawns.push({ t: clock[lane] + k * spacing, type, route: chosen[lane], unit: i, order: k });
-        const last = Math.floor(i / chosen.length) % 6 === 5;
-        clock[lane] += Math.max(gap * (0.7 + rng() * 0.3), group * spacing + 0.3) * (last ? 2.2 : 1);
+        const rest = Math.floor(i / chosen.length) % 6 === 5;
+        clock[lane] += Math.max(gap * (0.7 + rng() * 0.3), group * spacing + 0.3) * (rest ? 2.2 : 1);
       });
+      if (boss) spawns.push({ t: clock[0] * 0.35, type: boss, route: chosen[0], unit: -1, order: 0 });
       spawns.sort((a, b) => a.t - b.t);
-      return { routes: chosen, spawns, tough: spec.tough ** w, newest: w ? newest : undefined };
-    });
-  };
+      return { routes: chosen, spawns, tough: spec.tough ** w, boss, newest: boss || (w && (!spec.enemies || newest === debut) ? newest : undefined) };
+    };
+  }
 })();

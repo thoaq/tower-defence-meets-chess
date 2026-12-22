@@ -10,8 +10,9 @@ globalThis.TD = globalThis.TD || {};
   const { HOLE, BUILD, PATH, KING } = TD.CELL;
   const CONE_COLORS = [['#ff6b5e', '#a8231f'], ['#ffc93c', '#a86a00'], ['#4cc2ff', '#0f5f96'], ['#b58bff', '#5a35a6']];
   const GREEN = ['#5fd08a', '#17693b'];
-  const BURST = { cone: '#ffc93c', go: '#dfe6f2', die: '#ff5468', stack: '#5fd08a', disc: '#5fd08a', domino: '#a99fc9' };
-  const HEIGHT = { cone: 34, go: 16, die: 34, stack: 25, disc: 17, domino: 40 }; // für Lebensbalken und Pfeil
+  const BURST = { cone: '#ffc93c', go: '#dfe6f2', die: '#ff5468', stack: '#5fd08a', disc: '#5fd08a', domino: '#a99fc9', tower: '#e0a45c', blackKnight: '#b45cff', blackRook: '#b45cff', blackQueen: '#d05cff' };
+  const EBONY = ['#5a4a6a', '#120c18'], DARK = { blackKnight: 'knight', blackRook: 'rook', blackQueen: 'queen' };
+  const HEIGHT = { cone: 34, go: 16, die: 34, stack: 25, disc: 17, domino: 40, tower: 52, blackKnight: 54, blackRook: 54, blackQueen: 58 }; // für Lebensbalken und Pfeil
   const IVORY = ['#fffaf0', '#b79f7c'];
 
   const iso = (x, y) => ({ x: (x - y) * TW / 2, y: (x + y) * TH / 2 });
@@ -76,6 +77,13 @@ globalThis.TD = globalThis.TD || {};
       lathe(g, [...FOOT, [13, 6], [27, 4.5], [28, 8.5], [30, 8.5], [31, 5], [35, 8], [39, 7.5], [45, 3], [47, 1.5]], c);
       ball(g, 49, 2.8, c);
       g.strokeStyle = 'rgba(60,35,20,.8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(1, -36); g.lineTo(5, -42); g.stroke();
+    },
+    queen(g, c) {
+      lathe(g, [...FOOT, [14, 7], [32, 5.5], [34, 10], [36, 10], [37, 6], [48, 11]], c);
+      for (const x of [-10, -5, 0, 5, 10]) { g.save(); g.translate(x, 0); ball(g, 50, 2.4, c); g.restore(); }
+    },
+    tower(g, layers) {
+      for (let k = 0; k < layers; k++) { g.fillStyle = k % 2 ? '#c08a4e' : '#a87238'; g.strokeStyle = 'rgba(40,20,10,.6)'; g.lineWidth = 1; g.beginPath(); g.rect(-12, -5 * k - 5, 24, 5); g.fill(); g.stroke(); }
     },
     king(g) {
       const gold = ['#ffe08a', '#a86b12'];
@@ -145,6 +153,15 @@ globalThis.TD = globalThis.TD || {};
     }
   }
 
+  function drawEnemy(g, type, id, ratio) {
+    if (type === 'die') DRAW.die(g, Math.max(1, Math.ceil(ratio * 6)));
+    else if (type === 'cone') DRAW.cone(g, CONE_COLORS[id % 4]);
+    else if (type === 'go') DRAW.go(g, id % 2);
+    else if (type === 'tower') DRAW.tower(g, Math.max(1, Math.ceil(ratio * 9)));
+    else if (DARK[type]) DRAW[DARK[type]](g, EBONY);
+    else DRAW[type](g, GREEN);
+  }
+
   // Symbol für die Kaufleiste
   TD.drawIcon = (canvas, type) => {
     const g = canvas.getContext('2d');
@@ -152,7 +169,7 @@ globalThis.TD = globalThis.TD || {};
     g.clearRect(0, 0, canvas.width, canvas.height);
     const s = canvas.height / 58;
     g.setTransform(s, 0, 0, s, canvas.width / 2, canvas.height - 8 * s);
-    DRAW[type](g, IVORY);
+    if (TD.CONFIG.enemies[type]) drawEnemy(g, type, 1, 1); else DRAW[type](g, IVORY);
   };
 
   TD.Renderer = class {
@@ -380,10 +397,7 @@ globalThis.TD = globalThis.TD || {};
         g.beginPath(); g.ellipse(c.x, c.y + PATH_DROP, 22 + (this.calm ? 0 : Math.sin(this.clock * 8) * 2), 12, 0, 0, 7); g.fill(); g.stroke();
       }
       this.stand(p.x, p.y, PATH_DROP, (ctx) => {
-        if (e.type === 'die') DRAW.die(ctx, Math.max(1, Math.ceil(ratio * 6)));
-        else if (e.type === 'cone') DRAW.cone(ctx, CONE_COLORS[e.id % 4]);
-        else if (e.type === 'go') DRAW.go(ctx, e.id % 2);
-        else DRAW[e.type](ctx, GREEN);
+        drawEnemy(ctx, e.type, e.id, ratio);
       }, { lift: bob, scale: 1 + e.flash * 0.18, shadow: 10 });
       if (e.type !== 'die' && ratio < 1) {
         const top = c.y - HEIGHT[e.type];

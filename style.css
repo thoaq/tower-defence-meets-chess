@@ -61,8 +61,32 @@ dialog { width: min(470px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
 dialog::backdrop { background: rgba(8, 4, 10, .35); }
 h1 { margin: 0 0 8px; font: 38px/1.05 var(--title); color: #ffdfa6; text-wrap: balance; }
 .lead { margin: 0 0 18px; color: var(--soft); font-size: 18px; }
-#resume, form .primary { width: 100%; min-height: 50px; font: 21px/1.2 var(--title); }
-#resume { margin-bottom: 16px; }
+#resume, form .primary, #brief-go { width: 100%; min-height: 50px; font: 21px/1.2 var(--title); }
+.modes { display: grid; gap: 8px; margin-bottom: 18px; }
+.modes button { padding: 8px 16px; min-height: 48px; }
+.modes b, .modes i { display: block; line-height: 1.25; }
+.modes b { font: 21px/1.25 var(--title); }
+.modes i { font-size: 16px; font-weight: 500; opacity: .85; }
+.back { min-height: 38px; margin-bottom: 14px; }
+h2 { margin: 18px 0 8px; font: 21px/1.2 var(--title); color: #f0cf96; }
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.level { min-height: 66px; padding: 4px; }
+.level b { display: block; font: 24px/1.2 var(--title); }
+.level.next { background: linear-gradient(#ffd68a, #e89a34); border-color: #ffdf9f; color: var(--dark); }
+.level svg, #end-stars svg { width: 17px; height: 17px; fill: rgba(0, 0, 0, .35); stroke: var(--brass-dim); stroke-width: 1.4; }
+.level svg.on, #end-stars svg.on { fill: #ffc933; stroke: #fff0c0; }
+.level.next svg { stroke: rgba(60, 25, 5, .5); }
+.level svg.lock { fill: none; stroke: currentColor; stroke-width: 2; }
+#end-stars { margin: 0 0 8px; }
+#end-stars svg { width: 46px; height: 46px; }
+#brief { width: min(620px, calc(100vw - 24px)); }
+#brief[open] { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; }
+#brief-picture { width: 100%; border-radius: 12px; border: 1px solid var(--brass-dim); }
+#brief .lead { margin-bottom: 6px; font-size: 17px; }
+#brief-text { margin: 0 0 12px; font-size: 18px; }
+#brief .row { flex-wrap: nowrap; }
+#brief-go { flex: 1; width: auto !important; }
+#brief-menu { flex: none; }
 fieldset { border: 0; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 legend { padding: 0 0 5px; color: var(--soft); }
 fieldset label { position: relative; }
@@ -152,4 +176,14 @@ details li { margin-bottom: 6px; }
   #hint { top: calc(var(--t) + 56px); max-width: calc(100vw - 460px); }
   #line, #hud[data-phase=wave] #line { left: calc(var(--l) + 62px); right: auto; bottom: var(--b); max-width: 420px; }
 }
+@media (max-width: 520px) {
+  #brief[open] { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #brief-picture { height: 190px; object-fit: contain; background: #1c1220; }
+}
+@media (max-width: 620px) and (min-height: 461px) {
+  /* Fünf Figuren: über das Netlify-Abzeichen rücken */
+  #hud[data-cards="5"] #bottom { padding-bottom: calc(var(--b) + 42px); }
+  #hud[data-cards="5"] #line { bottom: calc(var(--b) + 112px); }
+}
+@media (max-height: 460px) { #hud[data-cards="5"] .card { height: 48px; } #hud[data-cards="5"] #shop { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

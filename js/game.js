@@ -7,7 +7,7 @@ globalThis.TD = globalThis.TD || {};
   const DIAGONALS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
   const JUMPS = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]];
 
-  const SLIDERS = { rook: TD.DIRS, bishop: DIAGONALS };
+  const SLIDERS = { rook: TD.DIRS, bishop: DIAGONALS, queen: [...TD.DIRS, ...DIAGONALS] };
 
   const cell = (map, x, y) => (map.grid[y] === undefined || map.grid[y][x] === undefined ? HOLE : map.grid[y][x]);
 
@@ -53,6 +53,7 @@ globalThis.TD = globalThis.TD || {};
       this.alarm = options.alarm || 0;
       this.points = map.spec.start;
       this.lives = C.lives;
+      this.allowed = map.spec.pieces || Object.keys(C.pieces); // in frühen Leveln fehlen Figuren
       this.wave = 0;
       this.pieces = [];
       this.enemies = [];
@@ -95,8 +96,12 @@ globalThis.TD = globalThis.TD || {};
       return true;
     }
 
+    canBuy(type) {
+      const { cost, max = Infinity } = C.pieces[type];
+      return this.phase === 'prep' && this.points >= cost && this.allowed.includes(type) && this.pieces.filter((p) => p.type === type).length < max;
+    }
     canPlace(type, x, y) {
-      return this.phase === 'prep' && this.points >= C.pieces[type].cost
+      return this.canBuy(type)
         && cell(this.map, x, y) === BUILD && !this.pieceAt(x, y);
     }
     place(type, x, y) {
@@ -115,7 +120,10 @@ globalThis.TD = globalThis.TD || {};
     // Nächste Verbesserung: { cost, level } oder { cost, to: [Figuren] }, sonst null
     nextUpgrade(piece) {
       const level = piece.level + 1, { promotion, price } = C.upgrades;
-      if (piece.type === promotion.from && level === promotion.level) return { cost: promotion.cost, to: promotion.to };
+      if (piece.type === promotion.from && level === promotion.level) {
+        const to = promotion.to.filter((t) => this.allowed.includes(t));
+        return to.length ? { cost: promotion.cost, to } : null;
+      }
       return price[level] ? { cost: price[level] * C.pieces[piece.type].cost, level } : null;
     }
     upgrade(piece, to) {
@@ -166,14 +174,15 @@ globalThis.TD = globalThis.TD || {};
     captureTargets(piece) {
       if (!this.captureAllowed || this.phase !== 'wave' || !this.canMove()) return [];
       const cells = TD.attackCells(this.map, this.pieces, piece);
-      return this.enemies.filter((e) => { const p = this.cellOf(e); return cells.some((c) => c.x === p.x && c.y === p.y); });
+      return this.enemies.filter((e) => !(e.air > 0)).filter((e) => { const p = this.cellOf(e); return cells.some((c) => c.x === p.x && c.y === p.y); });
     }
     capture(piece, enemy) {
       if (!this.captureTargets(piece).includes(enemy)) return false;
       this.moves--; this.stats.moves++; this.stats.captures++;
       this.events.push({ kind: 'capture', piece, to: this.positionOf(enemy) });
       enemy.swept = true; // ein Stapel zerfällt dann nicht
-      this.hurt(enemy, enemy.hp, piece);
+      const { boss } = C.enemies[enemy.type];
+      this.hurt(enemy, boss ? Math.ceil(enemy.maxHp * C.bossCapture) : enemy.hp, piece);
       this.settle();
       return true;
     }
@@ -190,8 +199,8 @@ globalThis.TD = globalThis.TD || {};
     remaining(e) { return this.routeOf(e).length - 1 - e.dist; }
 
     hurt(enemy, amount, piece) {
-      if (enemy.hp <= 0) return;
-      enemy.hp -= amount;
+      if (enemy.hp <= 0 || enemy.air > 0) return;
+      enemy.hp -= amount * (C.enemies[enemy.type].armor?.[piece?.type] ?? 1);
       enemy.flash = 1;
       if (enemy.hp <= 0) {
         const spec = C.enemies[enemy.type];
@@ -220,6 +229,21 @@ globalThis.TD = globalThis.TD || {};
       }
     }
 
+    // Vorrücken samt Sonderfähigkeiten der Bosse
+    advance(e, dt) {
+      const { speed, leap, summon } = C.enemies[e.type];
+      e.clock = (e.clock || 0) + dt;
+      if (e.air > 0) { e.dist += leap.cells / leap.time * Math.min(dt, e.air); e.air -= dt; return; }
+      e.dist += speed * dt;
+      if (leap && e.clock >= leap.every && this.remaining(e) > leap.cells + 1) { e.clock = 0; e.air = leap.time; this.events.push({ kind: 'leap', at: this.positionOf(e) }); }
+      if (summon && e.clock >= summon.every && this.enemies.length < 40) {
+        e.clock = 0;
+        const type = summon.types[(e.calls = (e.calls || 0) + 1) % summon.types.length];
+        for (let k = 0; k < summon.count; k++) this.arrivals.push(this.create(type, e.route, Math.max(0, e.dist - 0.5 + k * 0.9)));
+        this.events.push({ kind: 'summon', at: this.positionOf(e) });
+      }
+    }
+
     create(type, route, dist = 0, extra = {}) {
       const hp = Math.max(1, Math.round(C.enemies[type].hp * this.toughness));
       return { id: this.nextId++, type, route, dist, hp, maxHp: hp, flash: 0, ...extra };
@@ -235,7 +259,7 @@ globalThis.TD = globalThis.TD || {};
       const cells = TD.attackCells(this.map, this.pieces, piece);
       const inRange = [];
       for (const e of this.enemies) {
-        if (e.hp <= 0) continue;
+        if (e.hp <= 0 || e.air > 0) continue;
         const p = this.cellOf(e);
         const hit = cells.find((c) => c.x === p.x && c.y === p.y);
         if (hit) inRange.push({ e, p, ray: hit.ray });
@@ -280,7 +304,7 @@ globalThis.TD = globalThis.TD || {};
       }
 
       for (const e of this.enemies) {
-        e.dist += C.enemies[e.type].speed * dt;
+        this.advance(e, dt);
         e.flash = Math.max(0, e.flash - dt * 5);
         if (this.remaining(e) <= 0.4) {
           e.hp = 0;
@@ -289,7 +313,7 @@ globalThis.TD = globalThis.TD || {};
           this.events.push({ kind: 'leak', at: this.positionOf(e) });
         }
       }
-      this.enemies = this.enemies.filter((e) => e.hp > 0);
+      this.settle();
       if (this.lives === 0) { this.phase = 'lost'; return; }
 
       for (const p of this.pieces) {
@@ -300,13 +324,14 @@ globalThis.TD = globalThis.TD || {};
 
       if (!this.queue.length && !this.enemies.length) {
         this.wave++;
+        if (this.wave >= this.map.waves.length && this.map.extend) this.map.extend();
         if (this.wave >= this.map.waves.length) { this.wave--; this.phase = 'won'; } else this.beginPrep();
       }
     }
   };
 
   // ---- Simulierter Spieler: prüft Karten und hilft beim Abstimmen der Werte ----
-  const POWER = { pawn: 1, knight: 2 * 1.35, bishop: 2.5, rook: 2 * 1.4 };
+  const POWER = { pawn: 1, knight: 2 * 1.35, bishop: 2.5, rook: 2 * 1.4, queen: 4 };
 
   function coverage(game, piece, weights) {
     let sum = 0;
@@ -323,18 +348,18 @@ globalThis.TD = globalThis.TD || {};
     return weights;
   }
 
-  TD.simulate = (map, { difficulty = 'normal', useMoves = true, upgrades = 'mix' } = {}) => {
+  TD.simulate = (map, { difficulty = 'normal', useMoves = true, upgrades = 'mix', until = Infinity } = {}) => {
     const game = new TD.Game(map, { difficulty, timed: false });
     const cells = [];
     map.grid.forEach((row, y) => row.forEach((c, x) => { if (c === BUILD) cells.push({ x, y }); }));
 
-    while (game.phase === 'prep') {
+    while (game.phase === 'prep' && game.wave < until) {
       const weights = routeWeights(game, 0.3);
       for (;;) {
         let best = null;
-        for (const type of Object.keys(C.pieces)) {
+        for (const type of game.allowed) {
           const { cost } = C.pieces[type];
-          if (cost > game.points) continue;
+          if (!game.canBuy(type)) continue;
           for (const c of cells) {
             if (game.pieceAt(c.x, c.y)) continue;
             const score = coverage(game, { type, ...c }, weights) / cost;

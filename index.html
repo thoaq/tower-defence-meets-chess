@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tower Defence Meets Chess</title>
-<meta name="claude:search" content="Tower-Defence-Spiel mit Schachfiguren. Ein edles Holzbrett schwebt bei Kerzenlicht im Dunkeln. Man platziert Bauern, Springer, Läufer und Türme auf einem isometrischen Zufallsbrett, zieht sie nach Schachregeln und verteidigt den König gegen Spielkegel, Würfel, Go-, Dame- und Dominosteine.">
+<meta name="claude:search" content="Tower-Defence-Spiel mit Schachfiguren. Ein edles Holzbrett schwebt bei Kerzenlicht im Dunkeln. Man platziert Bauern, Springer, Läufer, Türme und die Dame auf einem isometrischen Zufallsbrett, zieht sie nach Schachregeln und verteidigt den König gegen Spielkegel, Würfel, Go-, Dame- und Dominosteine. Mit Kampagne aus 20 Leveln, freiem Spiel und Endlosmodus.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d0810">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -44,16 +44,17 @@
 </div>
 
 <dialog id="menu">
-  <h1>Tower Defence Meets Chess</h1>
-  <p class="lead">Fremde Brettspiele überfallen das Schachbrett. Beschütze deinen König.</p>
-  <button id="resume" class="primary" hidden>Weiterspielen</button>
-  <form id="setup">
-    <fieldset><legend>Brett</legend>
-      <label><input type="radio" name="size" value="S" checked><span>Klein<i>8×8</i></span></label>
-      <label><input type="radio" name="size" value="M"><span>Mittel<i>14×14</i></span></label>
-      <label><input type="radio" name="size" value="L"><span>Groß<i>20×20</i></span></label>
-    </fieldset>
-    <fieldset><legend>Schwierigkeit</legend>
+  <section id="home">
+    <h1>Tower Defence Meets Chess</h1>
+    <p class="lead">Fremde Brettspiele überfallen das Schachbrett. Beschütze deinen König.</p>
+    <div class="modes">
+      <button id="resume" class="primary" hidden>Weiterspielen</button>
+      <button id="restart" hidden>Von vorn beginnen</button>
+      <button id="to-campaign" class="primary"><b>Kampagne</b><i id="campaign-state"></i></button>
+      <button id="to-free"><b>Freies Spiel</b><i>Zufallskarte nach Wunsch</i></button>
+      <button id="to-endless"><b>Endlosmodus</b><i id="endless-state"></i></button>
+    </div>
+    <fieldset id="levels-of-difficulty"><legend>Schwierigkeit (gilt ab dem nächsten Spiel)</legend>
       <label><input type="radio" name="difficulty" value="leicht"><span>Leicht</span></label>
       <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
       <label><input type="radio" name="difficulty" value="schwer"><span>Schwer</span></label>
@@ -62,17 +63,11 @@
       <label><input type="checkbox" id="timed" checked> Zeitlimit beim Aufbauen</label>
       <label><input type="checkbox" id="capture" checked> Schlagzug erlaubt</label>
     </div>
-    <label class="code">Karten-Code (leer = Zufallskarte)
-      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. M-7K3FQ" maxlength="8">
-    </label>
-    <p id="code-error" role="alert" hidden>Diesen Code gibt es nicht. Er sieht aus wie M-7K3FQ.</p>
-    <button class="primary" type="submit">Neues Spiel</button>
-  </form>
-  <div class="volumes">
-    <label class="mute"><input type="checkbox" id="sound-on"> Ton an</label>
-    <label>Effekte <input type="range" id="vol-effects" min="0" max="100" step="5"></label>
-    <label>Musik <input type="range" id="vol-music" min="0" max="100" step="5"></label>
-  </div>
+    <div class="volumes">
+      <label class="mute"><input type="checkbox" id="sound-on"> Ton an</label>
+      <label>Effekte <input type="range" id="vol-effects" min="0" max="100" step="5"></label>
+      <label>Musik <input type="range" id="vol-music" min="0" max="100" step="5"></label>
+    </div>
   <details>
     <summary>So wird gespielt</summary>
     <ul>
@@ -81,21 +76,61 @@
       <li><b>Ziehen:</b> Figur antippen, grünes Feld wählen. Die Züge pro Welle sind begrenzt und gelten auch, während die Welle läuft. Dann hilft dir für 2 Sekunden eine Zeitlupe, die sich danach wieder auflädt (Balken am Tempo-Knopf).</li>
       <li><b>Verbessern:</b> Vor der Welle eine Figur antippen und mit Punkten eine Stufe erhöhen. Goldene Ringe zeigen die Stufe. Ein Bauer der Stufe 2 wird zum Springer oder Läufer.</li>
       <li><b>Schlagen:</b> Figuren mit gelbem Ring können gerade schlagen. Figur antippen, dann den Gegner mit dem gelben Pfeil. Er ist sofort besiegt, das kostet einen Zug.</li>
-      <li><b>Gegner:</b> Go-Steine sind schnell und schwach. Ein Damestein-Stapel zerfällt in zwei Steine, außer du schlägst ihn. Fällt ein Dominostein, reißt er den nächsten mit.</li>
+      <li><b>Gegner:</b> Go-Steine sind schnell und schwach. Ein Damestein-Stapel zerfällt in zwei Steine, außer du schlägst ihn. Fällt ein Dominostein, reißt er den nächsten mit. Bossen nimmt ein Schlagzug nur einen Teil ihrer Leben.</li>
       <li><b>Punkte:</b> Die meisten Gegner bringen ½ Punkt, ein Würfel 1, Go-Steine ½ für je drei. Früher Start gibt einen Bonus.</li>
-      <li><b>Tasten:</b> 1 bis 4 kaufen, E verbessern, Leertaste startet, U zurück, M Ansicht, T Ton, P Pause.</li>
+      <li><b>Tasten:</b> 1 bis 5 kaufen, E verbessern, Leertaste startet, U zurück, M Ansicht, T Ton, P Pause.</li>
     </ul>
   </details>
+  </section>
+
+  <section id="campaign" hidden>
+    <button class="back">Zurück</button>
+    <h1>Kampagne</h1>
+    <p class="lead" id="star-count"></p>
+    <div id="chapters"></div>
+  </section>
+
+  <form id="setup" hidden>
+    <button class="back" type="button">Zurück</button>
+    <h1>Freies Spiel</h1>
+    <p class="lead">Alle Figuren und Gegner, jedes Mal ein neues Brett.</p>
+    <fieldset><legend>Brett</legend>
+      <label><input type="radio" name="size" value="S" checked><span>Klein<i>8×8</i></span></label>
+      <label><input type="radio" name="size" value="M"><span>Mittel<i>14×14</i></span></label>
+      <label><input type="radio" name="size" value="L"><span>Groß<i>20×20</i></span></label>
+    </fieldset>
+    <label class="code">Karten-Code (leer = Zufallskarte)
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. M-7K3FQ" maxlength="8">
+    </label>
+    <p id="code-error" role="alert" hidden>Diesen Code gibt es nicht. Er sieht aus wie M-7K3FQ.</p>
+    <button class="primary" type="submit">Neues Spiel</button>
+  </form>
+</dialog>
+
+<dialog id="brief">
+  <canvas id="brief-picture" width="300" height="340" aria-hidden="true"></canvas>
+  <div>
+    <p class="lead" id="brief-chapter"></p>
+    <h1 id="brief-title"></h1>
+    <p id="brief-text"></p>
+    <p class="lead" id="brief-facts"></p>
+    <div class="row">
+      <button id="brief-go" class="primary">Los geht’s</button>
+      <button id="brief-menu">Menü</button>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="end">
+  <p id="end-stars" aria-hidden="true" hidden></p>
   <h1 id="end-title"></h1>
   <p class="lead" id="end-text"></p>
   <p id="end-stats"></p>
-  <p>Karten-Code: <b id="end-code"></b></p>
+  <p id="end-code-line">Karten-Code: <b id="end-code"></b></p>
   <div class="row">
-    <button id="fresh" class="primary">Neue Karte</button>
-    <button id="again">Gleiche Karte</button>
+    <button id="next" class="primary">Nächstes Level</button>
+    <button id="fresh">Andere Karte</button>
+    <button id="again">Noch einmal</button>
     <button id="to-menu">Menü</button>
   </div>
 </dialog>
@@ -103,6 +138,7 @@
 <script src="js/config.js"></script>
 <script src="js/map.js"></script>
 <script src="js/game.js"></script>
+<script src="js/campaign.js"></script>
 <script src="js/render.js"></script>
 <script src="js/models.js"></script>
 <script src="js/render3d.js"></script>

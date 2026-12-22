@@ -6,6 +6,7 @@
 |---|---|
 | `js/config.js` | Alle Spielwerte: Kosten, Schaden, Gegner, Brettgrößen, Schwierigkeit |
 | `js/map.js` | Zufallskarten, Karten-Codes, Angriffswellen |
+| `js/campaign.js` | Die 20 Level der Kampagne |
 | `js/game.js` | Spielregeln und simulierter Spieler, ohne Grafik |
 | `js/models.js` | 3D-Modelle der Figuren, Gegner und Brettteile |
 | `js/render3d.js` | 3D-Grafik mit Licht und Schatten, Farben und Materialien |

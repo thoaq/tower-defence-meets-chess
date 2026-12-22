@@ -18,11 +18,13 @@ globalThis.TD = globalThis.TD || {};
   const IVORY = [L('#ead6b4'), 0.26, 0, 0], GOLD = [L('#f2b33d'), 0.24, 1, 0], BRASS = [L('#c98a35'), 0.32, 1, 0];
   const CONES = ['#e0392f', '#eba31c', '#2f86d8', '#8a4fd0'].map((c) => [L(c), 0.25, 0, 0]);
   const ENEMY = { die: [L('#c4182c'), 0.2, 0, 0], disc: [L('#1f9a55'), 0.25, 0, 0], domino: [L('#2a2136'), 0.22, 0, 0] };
+  const PINE = [L('#c08a4e'), 0.5, 0, 1], EBONY = [L('#17131c'), 0.16, 0, 0];
+  const DARK = { blackKnight: 'knight', blackRook: 'rook', blackQueen: 'queen' };
   const STONES = [[L('#16181f'), 0.16, 0, 0], [L('#e9edf5'), 0.2, 0, 0]];
   const FOE_RIM = [0.55, 0.12, 0.5], OWN_RIM = [0.32, 0.2, 0.08];
-  const BURST = { cone: '#ffb52e', go: '#cfd9ee', die: '#ff3b50', stack: '#3fdc86', disc: '#3fdc86', domino: '#a58cff' };
-  const TOP = { cone: 0.92, go: 0.42, die: 0.78, stack: 0.62, disc: 0.42, domino: 1.0 };
-  const MUZZLE = { pawn: 0.8, knight: 0.9, bishop: 1.2, rook: 1.0 };
+  const BURST = { cone: '#ffb52e', go: '#cfd9ee', die: '#ff3b50', stack: '#3fdc86', disc: '#3fdc86', domino: '#a58cff', tower: '#e0a45c', blackKnight: '#b45cff', blackRook: '#b45cff', blackQueen: '#d05cff' };
+  const TOP = { cone: 0.92, go: 0.42, die: 0.78, stack: 0.62, disc: 0.42, domino: 1.0, tower: 1.35, blackKnight: 1.55, blackRook: 1.45, blackQueen: 1.75 };
+  const MUZZLE = { pawn: 0.8, knight: 0.9, bishop: 1.2, rook: 1.0, queen: 1.28 };
 
   // ---- Shader ----
   const PROJECT = `
@@ -370,7 +372,7 @@ globalThis.TD = globalThis.TD || {};
         spots.push({ x: x + (outside ? Math.sign(x - n / 2) * 0.25 * (x < 0 || x >= n) : 0), z: y + (outside ? Math.sign(y - n / 2) * 0.25 * (y < 0 || y >= n) : 0), outside });
       }
       this.candles = [];
-      const want = { 8: 5, 14: 9, 20: 14 }[n] || 6;
+      const want = Math.round(n * 0.75 - 1);
       while (this.candles.length < want && spots.length) {
         let best = null;
         for (const s of spots) {
@@ -429,10 +431,11 @@ globalThis.TD = globalThis.TD || {};
       };
       for (const e of events) {
         const from = e.piece && { x: e.piece.x, y: e.piece.y };
-        if (e.kind === 'shot') this.effects.push({ ...e, from, power: e.piece.level, age: 0, life: { pawn: 0.24, bishop: 0.2, rook: 0.42, knight: 0.42 }[e.type] });
+        if (e.kind === 'shot') this.effects.push({ ...e, from, power: e.piece.level, age: 0, life: { pawn: 0.24, bishop: 0.2, rook: 0.42, knight: 0.42, queen: 0.3 }[e.type] });
         else if (e.kind === 'capture') { this.effects.push({ ...e, from, age: 0, life: 0.6 }); burst(e.to, [L('#ffd45e'), 0.3, 1, 0], 10, 0.2, 1.3); }
         else if (e.kind === 'leak') { this.hurtGlow = 1; this.shake = this.calm ? 0 : 1; this.effects.push({ ...e, age: 0, life: 0.6 }); }
-        else if (e.kind === 'death') { this.effects.push({ ...e, color: L(BURST[e.type]), age: 0, life: 0.85 }); burst(e.at, [L(BURST[e.type]), 0.3, 0, 0], e.type === 'go' ? 5 : 11, 0.1); }
+        else if (e.kind === 'death') { this.effects.push({ ...e, color: L(BURST[e.type]), age: 0, life: 0.85 }); burst(e.at, [L(BURST[e.type]), 0.3, 0, 0], TD.CONFIG.enemies[e.type].boss ? 60 : e.type === 'go' ? 5 : 11, 0.1, TD.CONFIG.enemies[e.type].boss ? 1.7 : 1); }
+        else if (e.kind === 'leap' || e.kind === 'summon') this.effects.push({ ...e, age: 0, life: 0.7 });
         else if (e.kind === 'upgrade') { this.effects.push({ ...e, age: 0, life: 0.9 }); burst(e.at, GOLD, 12, 0.3, 0.9); }
         else if (e.kind === 'topple') this.effects.push({ ...e, age: 0, life: 0.3 });
       }
@@ -450,21 +453,29 @@ globalThis.TD = globalThis.TD || {};
     }
 
     addEnemy(game, e, p) {
-      const spec = TD.CONFIG.enemies[e.type], cells = game.routeOf(e), i = Math.min(cells.length - 2, Math.max(0, Math.floor(e.dist)));
+      const cells = game.routeOf(e), i = Math.min(cells.length - 2, Math.max(0, Math.floor(e.dist)));
       const dx = cells[i + 1][0] - cells[i][0], dz = cells[i + 1][1] - cells[i][1];
       const hop = this.calm ? 0 : Math.abs(Math.sin(e.dist * Math.PI * 2)), low = LOW + 0.002;
       const look = { rim: FOE_RIM, flash: e.flash * 0.8, seed: 1 }, scale = 1 + e.flash * 0.12;
       const add = (name, y, mat, more) => this.meshes[name].sets[1].batch.add(p.x, low + y, p.y, scale, { ...look, ...more }, mat);
       // Neu aufs Brett Kommende tauchen aus dem Nichts auf
       if (e.dist < 0.35) look.glow = (0.35 - e.dist) * 5;
-      if (e.type === 'cone') add('cone', hop * 0.1, CONES[e.id % 4], { yaw: 0 });
+      if (DARK[e.type]) {
+        // Schwarze Schachfiguren: größer, mit violettem Schein
+        const leap = TD.CONFIG.enemies[e.type].leap, up = e.air > 0 ? Math.sin(e.air / leap.time * Math.PI) * 1.3 : 0;
+        this.meshes[DARK[e.type]].sets[1].batch.add(p.x, low + up, p.y, 1.16 * scale, { ...look, rim: [0.65, 0.14, 0.9], glow: look.glow || 0 }, EBONY);
+        this.flat(p.x, low + 0.02, p.y, 0.52 + (this.calm ? 0 : Math.sin(this.clock * 3) * 0.03), [1.1, 0.2, 1.6], 0.85, K.ring, 1, 0.2);
+        this.light(p.x, 0.7, p.y, [0.6, 0.15, 1], 1.3, 2.6);
+      } else if (e.type === 'tower') {
+        const layers = Math.max(1, Math.ceil(e.hp / e.maxHp * 9)), sway = this.calm ? 0 : Math.sin(e.dist * 5) * 0.012;
+        for (let k = 0; k < layers; k++) add('planks', k * 0.127, PINE, { yaw: (k % 2) * Math.PI / 2 + sway * k, seed: k * 2 + e.id });
+      } else if (e.type === 'cone') add('cone', hop * 0.1, CONES[e.id % 4], { yaw: 0 });
       else if (e.type === 'go') add('go', hop * 0.05, STONES[e.id % 2]);
       else if (e.type === 'die') add('die' + Math.max(1, Math.ceil(e.hp / e.maxHp * 6)), hop * 0.09, ENEMY.die);
       else if (e.type === 'disc') add('disc', 0, ENEMY.disc);
       else if (e.type === 'stack') { add('disc', 0, ENEMY.disc); add('disc', 0.175 + hop * 0.03, ENEMY.disc); }
       else if (e.type === 'domino') add('domino', 0, ENEMY.domino, { yaw: Math.atan2(dx, dz), tilt: this.calm ? 0 : Math.sin(e.dist * Math.PI * 2) * 0.09 });
       this.flat(p.x, low + 0.006, p.y, 0.42, [0, 0, 0], 0.65, K.soft, 0);
-      return spec;
     }
 
     addEffects(dt) {
@@ -484,6 +495,11 @@ globalThis.TD = globalThis.TD || {};
             this.beam(a, b, 0.13 * strong, [0.7, 1.5, 2.6], out);
             this.facing(...b, 0.34, 0.34, [0.6, 1.3, 2.4], out, K.soft);
             for (const k of [0.1, 0.95]) this.flash(...mix(k), [0.35, 0.7, 1], 1.7 * out * strong, 2.6);
+          } else if (e.type === 'queen') {
+            this.beam(a, b, 0.17 * strong, [2.3, 1.5, 2.2], out);
+            this.beam(a, b, 0.06, [3, 3, 3], out);
+            this.facing(...b, 0.42, 0.42, [2, 1.2, 1.9], out, K.soft);
+            for (const k of [0.05, 0.95]) this.flash(...mix(k), [1, 0.6, 0.9], 2.6 * out * strong, 3);
           } else if (e.type === 'rook') {
             const y = LOW + 0.42, from = [e.from.x, y, e.from.y], to = [e.to.x, y, e.to.y], f = out * out;
             this.beam(from, to, (0.1 + 0.24 * out) * strong, [2.4, 1.05, 0.28], Math.min(1, f * 1.6));
@@ -518,6 +534,9 @@ globalThis.TD = globalThis.TD || {};
           for (const d of [0, 0.25]) { const q = Math.max(0, t - d); if (q > 0) this.flat(e.at.x, q * 1.5, e.at.y, 0.5, [2.4, 1.5, 0.4], out, K.ring, 1, 0.18); }
           this.beam([e.at.x, 0, e.at.y], [e.at.x, 2.2, e.at.y], 0.4 * out, [1.6, 1, 0.3], out);
           this.flash(e.at.x, 0.9, e.at.y, [1, 0.68, 0.22], 6 * out, 3.4);
+        } else if (e.kind === 'leap' || e.kind === 'summon') {
+          this.flat(e.at.x, LOW + 0.03, e.at.y, 0.3 + t * (e.kind === 'summon' ? 1.7 : 0.8), [1.5, 0.3, 2.2], out, K.ring, 1, 0.22);
+          this.flash(e.at.x, 0.5, e.at.y, [0.7, 0.2, 1], 5 * out, 3.4);
         } else if (e.kind === 'topple') this.beam([e.from.x, 0.2, e.from.y], [e.to.x, 0.2, e.to.y], 0.2, [1.4, 1.1, 2.4], out);
       }
       this.effects = this.effects.filter((e) => e.age < e.life);
@@ -724,7 +743,10 @@ globalThis.TD = globalThis.TD || {};
       const place = (p, h) => { const c = TD.iso(p.x, p.y); return [c.x, c.y - h * TD.tilt.unit]; };
       for (const e of game.enemies) {
         const [x, y] = place(game.positionOf(e), TOP[e.type] + LOW), ratio = e.hp / e.maxHp;
-        if (e.type !== 'die' && ratio < 1) {
+        if (TD.CONFIG.enemies[e.type].boss) {
+          g.fillStyle = 'rgba(12,6,10,.85)'; g.beginPath(); g.roundRect(x - 27, y - 5, 54, 8, 4); g.fill();
+          g.fillStyle = '#c86bff'; g.beginPath(); g.roundRect(x - 25.5, y - 3.5, 51 * ratio, 5, 2.5); g.fill();
+        } else if (e.type !== 'die' && ratio < 1) {
           g.fillStyle = 'rgba(12,6,10,.8)'; g.beginPath(); g.roundRect(x - 11, y - 2.5, 22, 5, 2.5); g.fill();
           g.fillStyle = ratio > 0.5 ? '#ffe2a6' : '#ff8a5c'; g.beginPath(); g.roundRect(x - 10, y - 1.5, 20 * ratio, 3, 1.5); g.fill();
         }
@@ -754,8 +776,9 @@ globalThis.TD = globalThis.TD || {};
       const W = canvas.width, H = canvas.height;
       Object.assign(this, { w: W, h: H, insets: { top: 0, bottom: 0 } });
       this.board.width = W; this.board.height = H;
-      const tall = { pawn: 0.99, knight: 1.17, bishop: 1.29, rook: 1.1 }[type];
-      const zoom = H / 74, tilt = TD.tilt.h;
+      const enemy = TD.CONFIG.enemies[type];
+      const tall = enemy ? TOP[type] - 0.05 : { pawn: 0.99, knight: 1.17, bishop: 1.29, rook: 1.1, queen: 1.35 }[type];
+      const zoom = H / (enemy ? Math.max(48, tall * 46) : 74), tilt = TD.tilt.h;
       TD.tilt.set(32);
       Object.assign(this.cam, { x: 0, y: -tall * TD.tilt.unit / 2 + 3, zoom });
       if (!this.lightMatrix) this.lightMatrix = new Float32Array(16);
@@ -763,7 +786,11 @@ globalThis.TD = globalThis.TD || {};
       for (const m of Object.values(this.meshes)) m.sets.forEach((s) => { s.batch.count = 0; });
       this.glowCount = 0;
       this.lights = [{ x: -1.2, y: 1.5, z: 1.4, c: [2.0, 1.2, 0.6], radius: 6 }, { x: 1.6, y: 0.8, z: -0.4, c: [0.6, 0.7, 1.8], radius: 5 }];
-      this.addPiece({ type, level: 1 }, 0, 0, 0);
+      if (enemy) {
+        const demo = { id: 1, type, dist: 1, hp: 6, maxHp: 6, flash: 0, route: 0 };
+        this.addEnemy({ routeOf: () => [[0, 0], [0, 1], [0, 2]] }, demo, { x: 0, y: 0 });
+        this.cam.y -= LOW * TD.tilt.unit;
+      } else this.addPiece({ type, level: 1 }, 0, 0, 0);
       this.flat(0, 0, 0, 1.1, [1, 0.5, 0.16], 0.28, K.soft);
       this.paint(0);
       TD.tilt.set(tilt);
