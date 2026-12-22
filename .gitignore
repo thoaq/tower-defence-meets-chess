@@ -1,0 +1,13 @@
+# Betriebssystem und Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Netlify, lokal
+.netlify/
+
+# Zugangsdaten gehoeren nie ins Repository
+.env
+.env.*

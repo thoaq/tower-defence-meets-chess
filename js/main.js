@@ -1,0 +1,445 @@
+// Bedienung: Menü, Kaufleiste, Maus, Finger und Tastatur.
+{
+  const C = TD.CONFIG;
+  const { BUILD } = TD.CELL;
+  const $ = (id) => document.getElementById(id);
+  const mini = $('mini');
+  const view = TD.createRenderer($('board'), mini);
+  const canvas = view.board;
+
+  let map, game;
+  let selection = null;   // { shop: 'pawn' } oder { piece }
+  let ghost = null;       // Vorschau-Feld
+  let speed = 1, paused = true, ended = false;
+  let hintTimer = 0;
+  const settings = { size: 'S', difficulty: 'normal', timed: true, capture: true, captureLearned: false, upgradeLearned: false, effects: 80, music: 50, muted: false };
+  const sound = new TD.Sound();
+  let lastTick = 0;
+  let nextHint = '';      // Hinweis, der auf den aktuellen folgt
+  let lesson = null;      // Anleitung zum ersten Schlagzug: { piece, left }
+  let lessonShown = false; // höchstens einmal pro Partie
+
+  try { Object.assign(settings, JSON.parse(localStorage.getItem('tdc-settings') || '{}')); } catch { /* Speicher nicht verfügbar */ }
+  if (!C.sizes[settings.size]) settings.size = 'S';
+  if (!C.difficulties[settings.difficulty]) settings.difficulty = 'normal';
+  const saveSettings = () => { try { localStorage.setItem('tdc-settings', JSON.stringify(settings)); } catch { /* egal */ } };
+
+  // ---- Ton ----
+  const applySound = () => {
+    sound.setVolumes({ effects: settings.effects / 100, music: settings.music / 100, muted: settings.muted });
+    $('sound').textContent = settings.muted ? 'Ton aus' : 'Ton an';
+    $('sound').setAttribute('aria-pressed', String(!settings.muted));
+  };
+  const toggleSound = () => { settings.muted = !settings.muted; saveSettings(); applySound(); sound.play('click'); };
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => sound.unlock(), true);
+  for (const key of ['effects', 'music']) {
+    $('vol-' + key).value = settings[key];
+    $('vol-' + key).addEventListener('input', (e) => { settings[key] = Number(e.target.value); saveSettings(); applySound(); });
+  }
+  $('vol-effects').addEventListener('change', () => sound.play('place', { type: 'rook' }));
+  // Stereolage nach Bildschirmposition, Entferntes leiser
+  const placed = (p) => {
+    const s = view.toScreen(p.x, p.y), side = (s.x / view.w - 0.5) * 2, off = Math.max(0, Math.abs(side) - 1, s.y < 0 ? -s.y / view.h : s.y / view.h - 1);
+    return { pan: side * 0.7, vol: Math.max(0.25, 1 - off) };
+  };
+  function hear(events) {
+    for (const e of events) {
+      if (e.kind === 'shot') sound.play(e.type, { ...placed(e.piece), level: e.piece.level });
+      else if (e.kind === 'death') sound.play('death', { ...placed(e.at), type: e.type });
+      else if (e.kind === 'topple') sound.play('topple', placed(e.to));
+      else if (e.kind === 'capture') sound.play('capture', placed(e.to));
+      else if (e.kind === 'leak') sound.play('leak', placed(e.at));
+    }
+  }
+
+  // ---- Partie ----
+  function loadMap(size, seed) {
+    map = TD.generateMap(seed, size);
+    newGame();
+  }
+  function newGame() {
+    game = new TD.Game(map, { ...settings, alarm: C.alarmTime });
+    view.effects = [];
+    selection = null; ghost = null; ended = false; speed = 1;
+    lesson = null; lessonShown = false; nextHint = '';
+    hint('');
+    measure();
+    view.fit(map.n);
+    refresh();
+  }
+  // Große Karten zu prüfen dauert auf dem Handy einen Moment
+  function loadWithNotice(button, size, seed, done) {
+    const label = button.textContent;
+    button.textContent = 'Karte wird erzeugt …'; button.disabled = true;
+    setTimeout(() => {
+      loadMap(size, seed);
+      button.textContent = label; button.disabled = false;
+      done();
+    }, 40);
+  }
+  const randomSeed = () => Math.floor(Math.random() * TD.SEED_MAX);
+
+  function measure() {
+    view.insets.top = $('top').offsetHeight + 6;
+    view.insets.bottom = $('bottom').offsetHeight + 6;
+    view.resize();
+  }
+
+  // ---- Oberfläche ----
+  function hint(text, seconds = 2.5) { $('hint').textContent = text; $('hint').hidden = !text; hintTimer = seconds; }
+
+  $('shop').innerHTML = Object.entries(C.pieces).map(([type, p], i) => `
+    <button class="card" id="buy-${type}" data-type="${type}" aria-pressed="false" title="${p.text} (Taste ${i + 1})">
+      <canvas width="112" height="128"></canvas><span><b>${p.name}</b><i>${p.cost} ${p.cost === 1 ? 'Punkt' : 'Punkte'}</i></span>
+    </button>`).join('');
+  document.querySelectorAll('.card').forEach((b) => {
+    view.icon(b.querySelector('canvas'), b.dataset.type);
+    b.addEventListener('click', () => chooseShop(b.dataset.type));
+  });
+
+  function setText(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
+
+  function refresh() {
+    const prep = game.phase === 'prep', wave = game.currentWave;
+    setText('s-lives', String(game.lives));
+    setText('s-points', TD.formatPoints(game.points));
+    setText('s-moves', String(game.moves));
+    setText('s-wave', `${game.wave + 1}/${map.waves.length}`);
+    for (const [type, p] of Object.entries(C.pieces)) {
+      const b = $('buy-' + type);
+      b.disabled = !prep || game.points < p.cost;
+      b.setAttribute('aria-pressed', String(selection?.shop === type));
+    }
+    $('undo').disabled = !prep || !game.history.length;
+    if (prep) {
+      setText('go-main', 'Welle starten');
+      const bonus = game.earlyBonus;
+      setText('go-sub', game.timed ? `${Math.ceil(game.prepLeft)} s${bonus ? `, jetzt +${bonus}` : ''}` : 'ohne Zeitlimit');
+    } else {
+      setText('go-main', `Tempo ${speed}×`);
+      setText('go-sub', slow() || lesson ? 'Zeitlupe' : `noch ${game.queue ? game.queue.length + game.enemies.length : 0} Gegner`);
+    }
+    $('go').classList.toggle('urgent', prep && game.timed && game.prepLeft <= 10);
+
+    // Infozeile
+    const p = selection?.piece;
+    $('sell').hidden = !(p && prep);
+    showUpgrades(prep ? p : null);
+    if (p) {
+      setText('info', `${C.pieces[p.type].name}, Stufe ${p.level}: Schaden ${C.pieces[p.type].dmg * p.level}, ${p.kills} besiegt. ${game.canMove()
+        ? (prep ? '' : game.captureAllowed ? (game.captureTargets(p).length ? 'Gegner mit gelbem Pfeil antippen zum Schlagen.' : 'Ziehen, oder auf einen Gegner in Reichweite warten.') : 'Grünes Feld wählen zum Ziehen.')
+        : 'Keine Züge mehr in dieser Welle.'}`);
+      setText('sell', `Verkaufen +${game.sellValue(p)}`);
+    } else if (selection?.shop) setText('info', C.pieces[selection.shop].text + '. Bauplatz wählen.');
+    else if (prep) {
+      const count = {};
+      for (const s of wave.spawns) count[s.type] = (count[s.type] || 0) + 1;
+      setText('info', `Nächste Welle: ${TD.describe(count)}${game.toughness > 1.04 ? `, Zähigkeit ×${game.toughness.toFixed(1).replace('.', ',')}` : ''}`);
+    } else setText('info', game.canMove() ? 'Figur antippen für Zeitlupe und einen Zug. Gelber Ring: kann schlagen.' : 'Alle Züge verbraucht.');
+  }
+
+  // Knöpfe zum Verbessern, beim Bauern der Stufe 2 zum Umwandeln
+  function showUpgrades(piece) {
+    const next = piece && game.nextUpgrade(piece);
+    const list = !next ? [] : next.to
+      ? next.to.map((to) => [to, `Zum ${C.pieces[to].name} −${next.cost}`])
+      : [['', `Stufe ${next.level}: Schaden ${C.pieces[piece.type].dmg * next.level} −${next.cost}`]];
+    ['up-a', 'up-b'].forEach((id, i) => {
+      const b = $(id), item = list[i];
+      b.hidden = !item;
+      if (!item) return;
+      setText(id, item[1]);
+      b.dataset.to = item[0];
+      b.disabled = game.points < next.cost;
+    });
+  }
+  function upgrade(to) {
+    const piece = selection?.piece;
+    if (!piece || !game.upgrade(piece, to || undefined)) return;
+    sound.play(to ? 'promote' : 'upgrade', { ...placed(piece), level: piece.level });
+    if (!settings.upgradeLearned) { settings.upgradeLearned = true; saveSettings(); }
+    nextHint = ''; ghost = null;
+    hint(to ? `Umgewandelt zum ${C.pieces[to].name}` : `${C.pieces[piece.type].name} ist jetzt Stufe ${piece.level}`);
+    refresh();
+  }
+
+  function chooseShop(type) {
+    if (game.phase !== 'prep' || game.points < C.pieces[type].cost) return;
+    selection = selection?.shop === type ? null : { shop: type };
+    sound.play('click');
+    ghost = null; refresh();
+  }
+  function choosePiece(piece) { selection = piece ? { piece } : null; ghost = null; refresh(); }
+  const slow = () => game.phase === 'wave' && !!selection?.piece && game.canMove();
+
+  // Beim ersten möglichen Schlagzug bremst das Spiel und zeigt, wie er geht
+  function teachCapture(dt) {
+    if (lesson) {
+      if (selection?.piece) lesson.left = 8;
+      else lesson.left -= dt;
+      const gone = !game.pieces.includes(lesson.piece) || (!selection && !game.captureTargets(lesson.piece).length);
+      if (lesson.left <= 0 || gone || game.phase !== 'wave' || !game.canMove()) lesson = null;
+      return;
+    }
+    if (settings.captureLearned || lessonShown || selection || game.phase !== 'wave' || view.cam.zoom * 64 < 34) return;
+    const piece = game.pieces.find((p) => {
+      const s = view.toScreen(p.x, p.y);
+      return s.x > 30 && s.x < view.w - 30 && s.y > view.insets.top + 50 && s.y < view.h - view.insets.bottom && game.captureTargets(p).length;
+    });
+    if (piece) { lesson = { piece, left: 8 }; lessonShown = true; }
+  }
+  function lessonView() {
+    if (!lesson) return null;
+    if (!selection?.piece) return { text: `Schlagzug möglich: ${C.pieces[lesson.piece.type].name} antippen`, x: lesson.piece.x, y: lesson.piece.y, piece: lesson.piece };
+    const prey = game.captureTargets(selection.piece)[0];
+    return prey ? { text: 'Jetzt diesen Gegner antippen', ...game.positionOf(prey) } : null;
+  }
+
+  function go() {
+    if (paused) return;
+    if (game.phase === 'prep') {
+      const bonus = game.startWave();
+      if (selection?.shop) selection = null;
+      ghost = null;
+      sound.play('wave');
+      if (bonus) hint(`Früher Start: +${bonus} ${bonus === 1 ? 'Punkt' : 'Punkte'}`);
+    } else if (game.phase === 'wave') speed = speed % 3 + 1;
+    refresh();
+  }
+  $('go').addEventListener('click', go);
+  $('sell').addEventListener('click', () => { if (selection?.piece && game.sell(selection.piece)) { choosePiece(null); sound.play('sell'); } });
+  for (const id of ['up-a', 'up-b']) $(id).addEventListener('click', () => upgrade($(id).dataset.to));
+  $('undo').addEventListener('click', undo);
+  function undo() { if (game.undo()) { choosePiece(null); sound.play('undo'); hint('Rückgängig gemacht'); } }
+
+  function overview() {
+    const fit = view.fitZoom(map.n), mid = (map.n - 1) / 2;
+    if (view.cam.zoom < fit * 1.15) view.flyTo(map.king[0], map.king[1], Math.max(1, fit * 1.6));
+    else view.flyTo(mid, mid, fit);
+  }
+  $('overview').addEventListener('click', overview);
+
+  // ---- Antippen eines Feldes ----
+  function pieceUnder(sx, sy) {
+    const z = view.cam.zoom;
+    return [...game.pieces].sort((a, b) => (b.x + b.y) - (a.x + a.y)).find((p) => {
+      const s = view.toScreen(p.x, p.y);
+      return Math.abs(sx - s.x) < 13 * z && sy < s.y + 7 * z && sy > s.y - 44 * z;
+    });
+  }
+  function targetAt(sx, sy) {
+    const c = view.toCell(sx, sy);
+    if (selection?.shop) return game.canPlace(selection.shop, c.x, c.y) ? { ...c, type: selection.shop } : null;
+    if (selection?.piece) return game.moveTargets(selection.piece).some((m) => m.x === c.x && m.y === c.y) ? { ...c, type: selection.piece.type } : null;
+    return null;
+  }
+
+  function tap(sx, sy, touch) {
+    if (paused || (game.phase !== 'prep' && game.phase !== 'wave')) return;
+    // Auf dem Handy aus der Gesamtansicht heraus erst einmal hineinzoomen
+    if (touch && view.cam.zoom * 64 < 34) {
+      const c = view.toCell(sx, sy);
+      view.flyTo(c.x, c.y, 0.95);
+      return;
+    }
+    if (selection?.piece) {
+      const reach = Math.max(26, 24 * view.cam.zoom);
+      const prey = game.captureTargets(selection.piece).map((e) => {
+        const p = game.positionOf(e), s = view.toScreen(p.x, p.y, 8);
+        return { e, d: Math.hypot(sx - s.x, sy - s.y) };
+      }).filter((h) => h.d < reach).sort((a, b) => a.d - b.d)[0];
+      if (prey) {
+        game.capture(selection.piece, prey.e);
+        if (!settings.captureLearned) { settings.captureLearned = true; saveSettings(); hint('Geschlagen! Das hat einen Zug gekostet.', 3.5); }
+        lesson = null; choosePiece(null); return;
+      }
+    }
+    const target = targetAt(sx, sy);
+    if (target) {
+      // Finger: erst Vorschau, zweites Tippen bestätigt. Maus: Vorschau beim Überfahren.
+      if (touch && !(ghost && ghost.x === target.x && ghost.y === target.y)) {
+        ghost = target; sound.play('tick'); hint('Noch einmal tippen zum Bestätigen'); return;
+      }
+      if (selection.shop) {
+        game.place(selection.shop, target.x, target.y);
+        sound.play('place', { ...placed(target), type: selection.shop });
+        if (game.points < C.pieces[selection.shop].cost) selection = null;
+      } else { sound.play('move', { ...placed(target), type: selection.piece.type }); game.move(selection.piece, target.x, target.y); selection = null; }
+      ghost = null; hint(''); refresh();
+      return;
+    }
+    const cell = view.toCell(sx, sy);
+    const piece = pieceUnder(sx, sy) || game.pieceAt(cell.x, cell.y);
+    if (piece && piece !== selection?.piece) { choosePiece(piece); sound.play('tick'); }
+    else choosePiece(null);
+  }
+
+  // ---- Verschieben und Zoomen ----
+  const pointers = new Map();
+  let dragged = false, pinch = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    if (!pointers.size) dragged = false;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
+    if (pointers.size === 2) { dragged = true; const [a, b] = [...pointers.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) { if (e.pointerType === 'mouse' && !paused) ghost = targetAt(e.clientX, e.clientY); return; }
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (Math.hypot(p.x - p.startX, p.y - p.startY) > (e.pointerType === 'mouse' ? 5 : 10)) dragged = true;
+    if (!dragged) return;
+    const c = view.cam;
+    view.goal = null;
+    c.x -= dx / c.zoom / pointers.size; c.y -= dy / c.zoom / pointers.size;
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+      view.zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, d / (pinch || d), map.n); pinch = d;
+    }
+    view.clamp(map.n);
+  });
+  const release = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    if (e.type === 'pointerup' && !dragged && !pointers.size) tap(e.clientX, e.clientY, e.pointerType !== 'mouse');
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); choosePiece(null); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); view.zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0014), map.n); }, { passive: false });
+
+  const jump = (e) => {
+    const r = mini.getBoundingClientRect(), p = view.miniToWorld(e.clientX - r.left, e.clientY - r.top, map.n);
+    view.goal = null; view.cam.x = p.x; view.cam.y = p.y;
+    if (view.cam.zoom < view.fitZoom(map.n) * 1.15) view.cam.zoom = Math.max(0.9, view.cam.zoom);
+    view.clamp(map.n);
+  };
+  mini.addEventListener('pointerdown', (e) => { mini.setPointerCapture(e.pointerId); jump(e); });
+  mini.addEventListener('pointermove', (e) => { if (mini.hasPointerCapture(e.pointerId)) jump(e); });
+
+  addEventListener('keydown', (e) => {
+    if (e.target.matches('input') || $('menu').open || $('end').open) return;
+    const types = Object.keys(C.pieces);
+    if (types[e.key - 1]) chooseShop(types[e.key - 1]);
+    else if (e.key === ' ') { e.preventDefault(); go(); }
+    else if (e.key === 'Escape') choosePiece(null);
+    else if (e.key === 'u' || (e.key === 'z' && (e.ctrlKey || e.metaKey))) undo();
+    else if (e.key === 'e') { if (!$('up-a').hidden && $('up-b').hidden) upgrade(); }
+    else if (e.key === 'm') overview();
+    else if (e.key === 't') toggleSound();
+    else if (e.key === 'p') openMenu();
+    else if (e.key.startsWith('Arrow')) {
+      e.preventDefault(); view.goal = null;
+      const s = 60 / view.cam.zoom;
+      view.cam.x += { ArrowLeft: -s, ArrowRight: s }[e.key] || 0;
+      view.cam.y += { ArrowUp: -s, ArrowDown: s }[e.key] || 0;
+    }
+  });
+  // Leertaste soll nicht zusätzlich den zuletzt angeklickten Knopf auslösen
+  document.querySelectorAll('#hud button').forEach((b) => b.addEventListener('pointerup', () => setTimeout(() => b.blur())));
+  addEventListener('resize', () => { measure(); view.clamp(map.n); });
+
+  $('sound').addEventListener('click', toggleSound);
+
+  // ---- Menü ----
+  let running = false;
+  function openMenu() {
+    paused = true;
+    $('resume').hidden = !running;
+    $('code').value = running ? map.code : '';
+    $('code-error').hidden = true;
+    for (const name of ['size', 'difficulty']) document.querySelector(`input[name=${name}][value="${settings[name]}"]`).checked = true;
+    $('timed').checked = settings.timed; $('capture').checked = settings.capture;
+    if (!$('menu').open) $('menu').showModal();
+  }
+  function closeMenu() { $('menu').close(); paused = false; running = true; }
+  $('menu-button').addEventListener('click', openMenu);
+  $('resume').addEventListener('click', closeMenu);
+  $('menu').addEventListener('cancel', (e) => { e.preventDefault(); if (running) closeMenu(); });
+  $('setup').addEventListener('submit', (e) => {
+    e.preventDefault();
+    settings.size = document.querySelector('input[name=size]:checked').value;
+    settings.difficulty = document.querySelector('input[name=difficulty]:checked').value;
+    settings.timed = $('timed').checked; settings.capture = $('capture').checked;
+    const text = $('code').value.trim();
+    // Der Code der laufenden Karte steht nur zum Abschreiben da
+    const typed = text && !(running && text === map.code) ? TD.fromCode(text) : null;
+    if (text && !(running && text === map.code) && !typed) { $('code-error').hidden = false; return; }
+    if (typed) settings.size = typed.size;
+    saveSettings();
+    loadWithNotice(e.submitter || document.querySelector('#setup .primary'), settings.size, typed ? typed.seed : randomSeed(), () => {
+      closeMenu();
+      hint(matchMedia('(pointer: coarse)').matches ? 'Mit einem Finger verschieben, mit zwei Fingern zoomen' : 'Mit gedrückter Maus verschieben, mit dem Mausrad zoomen', 5);
+    });
+  });
+
+  function finish() {
+    ended = true;
+    const won = game.phase === 'won', s = game.stats;
+    sound.play(won ? 'won' : 'lost');
+    $('end-title').textContent = won ? 'Der König ist sicher' : 'Schachmatt';
+    $('end-text').textContent = won
+      ? `Alle ${map.waves.length} Wellen abgewehrt, ${game.lives} von ${C.lives} Leben übrig.`
+      : `Welle ${game.wave + 1} von ${map.waves.length} hat den König erreicht.`;
+    $('end-stats').textContent = `${s.kills} Gegner besiegt, davon ${s.captures} geschlagen. ${s.moves} Züge gemacht.`;
+    $('end-code').textContent = map.code;
+    setTimeout(() => $('end').showModal(), 700);
+  }
+  const leaveEnd = (action) => () => { $('end').close(); action(); };
+  $('again').addEventListener('click', leaveEnd(newGame));
+  $('fresh').addEventListener('click', (e) => loadWithNotice(e.currentTarget, map.size, randomSeed(), () => $('end').close()));
+  $('to-menu').addEventListener('click', leaveEnd(() => { running = false; openMenu(); }));
+  $('end').addEventListener('cancel', (e) => e.preventDefault());
+
+  // ---- Spielschleife ----
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+    last = now;
+    if (!paused && !ended) {
+      const before = game.phase;
+      let left = dt * (game.phase === 'prep' ? 1 : slow() || lesson ? C.slowMotion : speed);
+      while (left > 0) { const s = Math.min(0.05, left); game.step(s); left -= s; }
+      if (before === 'wave' && game.phase === 'prep') { sound.play('clear'); selection = null; ghost = null; const fresh = C.enemies[game.currentWave.newest];
+        hint(fresh ? `Neu: ${fresh.name} – ${fresh.text}` : `Welle ${game.wave} abgewehrt. Achte auf die neuen Wege.`, fresh ? 6 : 4);
+        if (!settings.upgradeLearned) nextHint = 'Tipp: Figur antippen und mit Punkten verbessern'; }
+      const count = Math.ceil(game.prepLeft);
+      if (game.phase === 'prep' && game.timed && count <= 5 && count > 0 && count !== lastTick) sound.play('hurry');
+      lastTick = game.phase === 'prep' ? count : 0;
+      if (before === 'prep' && game.phase === 'wave') { sound.play('wave'); if (selection?.shop) selection = null; ghost = null; }
+      teachCapture(dt);
+      if (hintTimer > 0 && (hintTimer -= dt) <= 0) { hint(game.phase === 'prep' ? nextHint : '', 6); nextHint = ''; }
+      if (game.phase === 'won' || game.phase === 'lost') { selection = null; finish(); }
+      refresh();
+    }
+    hear(game.events);
+    {
+      const battle = game.phase === 'wave';
+      sound.setMood(battle, 1 - game.lives / C.lives, battle && (paused || slow() || !!lesson), battle ? C.alarmTime - 0.25 : ended ? 5 : 1.6);
+    }
+    view.absorb(game.events, game);
+
+    const p = selection?.piece;
+    const shown = { selected: p, ghost, buildType: selection?.shop };
+    if (ghost) shown.attack = TD.attackCells(map, game.pieces.filter((q) => q !== p), ghost);
+    else if (p) shown.attack = TD.attackCells(map, game.pieces, p);
+    if (p) { shown.moves = game.moveTargets(p); shown.captures = game.captureTargets(p); }
+    else if (game.phase === 'wave') shown.ready = new Set(game.pieces.filter((q) => game.captureTargets(q).length));
+    shown.lesson = lessonView();
+    view.draw(game, shown, dt);
+    requestAnimationFrame(frame);
+  }
+
+  applySound();
+  addEventListener('visibilitychange', () => {
+    sound.sleep(document.hidden);
+    if (document.hidden && running && !ended && !paused) openMenu();
+  });
+
+  loadMap(settings.size, randomSeed());
+  openMenu();
+  requestAnimationFrame(frame);
+
+  // Für Tests in der Browser-Konsole
+  globalThis.TDC = { sound, get game() { return game; }, view, tap, get selection() { return selection; } };
+}

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Tower Defence Meets Chess</title>
+<meta name="claude:search" content="Tower-Defence-Spiel mit Schachfiguren. Ein edles Holzbrett schwebt bei Kerzenlicht im Dunkeln. Man platziert Bauern, Springer, Läufer und Türme auf einem isometrischen Zufallsbrett, zieht sie nach Schachregeln und verteidigt den König gegen Spielkegel, Würfel, Go-, Dame- und Dominosteine.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Marcellus&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="board" aria-label="Spielbrett"></canvas>
+
+<div id="hud">
+  <header id="top">
+    <dl>
+      <div><dt>König</dt><dd id="s-lives">10</dd></div>
+      <div><dt>Welle</dt><dd id="s-wave">1/5</dd></div>
+      <div><dt>Punkte</dt><dd id="s-points">0</dd></div>
+      <div class="moves"><dt>Züge</dt><dd id="s-moves">3</dd></div>
+    </dl>
+    <nav>
+      <button id="undo" title="Rückgängig (U)">Zurück</button>
+      <button id="overview" title="Ganzes Brett / Nahansicht (M)">Ansicht</button>
+      <button id="sound" title="Ton an oder aus (T)" aria-pressed="true">Ton an</button>
+      <button id="menu-button" title="Pause und Menü (P)">Pause</button>
+    </nav>
+  </header>
+  <canvas id="mini" aria-label="Minikarte"></canvas>
+  <p id="hint" role="status" hidden></p>
+  <footer id="bottom">
+    <div id="line"><span id="info"></span><button id="up-a" class="up" hidden></button><button id="up-b" class="up" hidden></button><button id="sell" hidden>Verkaufen</button></div>
+    <div id="shop"></div>
+    <button id="go"><b id="go-main">Welle starten</b><i id="go-sub"></i></button>
+  </footer>
+</div>
+
+<dialog id="menu">
+  <h1>Tower Defence Meets Chess</h1>
+  <p class="lead">Fremde Brettspiele überfallen das Schachbrett. Beschütze deinen König.</p>
+  <button id="resume" class="primary" hidden>Weiterspielen</button>
+  <form id="setup">
+    <fieldset><legend>Brett</legend>
+      <label><input type="radio" name="size" value="S" checked><span>Klein<i>8×8</i></span></label>
+      <label><input type="radio" name="size" value="M"><span>Mittel<i>14×14</i></span></label>
+      <label><input type="radio" name="size" value="L"><span>Groß<i>20×20</i></span></label>
+    </fieldset>
+    <fieldset><legend>Schwierigkeit</legend>
+      <label><input type="radio" name="difficulty" value="leicht"><span>Leicht</span></label>
+      <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+      <label><input type="radio" name="difficulty" value="schwer"><span>Schwer</span></label>
+    </fieldset>
+    <div class="checks">
+      <label><input type="checkbox" id="timed" checked> Zeitlimit beim Aufbauen</label>
+      <label><input type="checkbox" id="capture" checked> Schlagzug erlaubt</label>
+    </div>
+    <label class="code">Karten-Code (leer = Zufallskarte)
+      <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. M-7K3FQ" maxlength="8">
+    </label>
+    <p id="code-error" role="alert" hidden>Diesen Code gibt es nicht. Er sieht aus wie M-7K3FQ.</p>
+    <button class="primary" type="submit">Neues Spiel</button>
+  </form>
+  <div class="volumes">
+    <label>Effekte <input type="range" id="vol-effects" min="0" max="100" step="5"></label>
+    <label>Musik <input type="range" id="vol-music" min="0" max="100" step="5"></label>
+  </div>
+  <details>
+    <summary>So wird gespielt</summary>
+    <ul>
+      <li><b>Aufbauen:</b> Figur unten wählen, dann einen Bauplatz. Die roten Felder zeigen, wohin sie schießt.</li>
+      <li><b>Vorschau:</b> Orange Pfeile zeigen die Wege der nächsten Welle. Sie wechseln jedes Mal.</li>
+      <li><b>Ziehen:</b> Figur antippen, grünes Feld wählen. Die Züge pro Welle sind begrenzt und gelten auch, während die Welle läuft. Dann hilft dir Zeitlupe.</li>
+      <li><b>Verbessern:</b> Vor der Welle eine Figur antippen und mit Punkten eine Stufe erhöhen. Goldene Ringe zeigen die Stufe. Ein Bauer der Stufe 2 wird zum Springer oder Läufer.</li>
+      <li><b>Schlagen:</b> Figuren mit gelbem Ring können gerade schlagen. Figur antippen, dann den Gegner mit dem gelben Pfeil. Er ist sofort besiegt, das kostet einen Zug.</li>
+      <li><b>Gegner:</b> Go-Steine sind schnell und schwach. Ein Damestein-Stapel zerfällt in zwei Steine, außer du schlägst ihn. Fällt ein Dominostein, reißt er den nächsten mit.</li>
+      <li><b>Punkte:</b> Die meisten Gegner bringen ½ Punkt, ein Würfel 1, Go-Steine ½ für je drei. Früher Start gibt einen Bonus.</li>
+      <li><b>Tasten:</b> 1 bis 4 kaufen, E verbessern, Leertaste startet, U zurück, M Ansicht, T Ton, P Pause.</li>
+    </ul>
+  </details>
+</dialog>
+
+<dialog id="end">
+  <h1 id="end-title"></h1>
+  <p class="lead" id="end-text"></p>
+  <p id="end-stats"></p>
+  <p>Karten-Code: <b id="end-code"></b></p>
+  <div class="row">
+    <button id="fresh" class="primary">Neue Karte</button>
+    <button id="again">Gleiche Karte</button>
+    <button id="to-menu">Menü</button>
+  </div>
+</dialog>
+
+<script src="js/config.js"></script>
+<script src="js/map.js"></script>
+<script src="js/game.js"></script>
+<script src="js/render.js"></script>
+<script src="js/models.js"></script>
+<script src="js/render3d.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
