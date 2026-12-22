@@ -7,9 +7,9 @@ globalThis.TD = globalThis.TD || {};
   const { HOLE, BUILD, PATH, KING } = TD.CELL;
   const L = TD.linear;
   const LOW = -0.18;                 // Höhe des Weges
-  const UNIT = 39.19;                // Bildpunkte je Höheneinheit bei Zoom 1
   const MAX_LIGHTS = 16;
-  const RIGHT = [Math.SQRT1_2, 0, -Math.SQRT1_2], UP = [-0.3536, 0.866, -0.3536];
+  const RIGHT = [Math.SQRT1_2, 0, -Math.SQRT1_2];
+  const up = () => { const { sin, cos } = TD.tilt; return [-sin * Math.SQRT1_2, cos, -sin * Math.SQRT1_2]; };
 
   // ---- Farben und Materialien: [Farbe, Rauheit, Metall, Art] ----
   // Art: 0 glatt, 1 Holz, 2 Schiefer, 3 Fels
@@ -26,10 +26,10 @@ globalThis.TD = globalThis.TD || {};
 
   // ---- Shader ----
   const PROJECT = `
-    uniform vec2 u_cam, u_scale, u_shift;
+    uniform vec2 u_cam, u_scale, u_shift, u_tilt; uniform vec3 u_view;
     vec4 project(vec3 w) {
-      vec2 p = vec2((w.x - w.z) * 32.0, (w.x + w.z) * 16.0 - w.y * ${UNIT});
-      return vec4((p.x - u_cam.x) * u_scale.x + u_shift.x, -(p.y - u_cam.y) * u_scale.y + u_shift.y, 0.3 - dot(w, vec3(0.612, 0.5, 0.612)) / 45.0, 1.0);
+      vec2 p = vec2((w.x - w.z) * 32.0, (w.x + w.z) * u_tilt.x - w.y * u_tilt.y);
+      return vec4((p.x - u_cam.x) * u_scale.x + u_shift.x, -(p.y - u_cam.y) * u_scale.y + u_shift.y, 0.3 - dot(w, u_view) / 45.0, 1.0);
     }`;
   const INSTANCE = `
     layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_nor; layout(location=2) in vec4 a_col;
@@ -52,7 +52,7 @@ globalThis.TD = globalThis.TD || {};
   const SOLID_FS = HEAD + `
     in vec3 v_w, v_n, v_l; in vec4 v_c, v_m, v_r; in float v_seed; out vec4 o;
     uniform sampler2D u_noise; uniform sampler2DShadow u_shadow; uniform mat4 u_light;
-    uniform vec3 u_sun; uniform vec4 u_lp[${MAX_LIGHTS}]; uniform vec3 u_lc[${MAX_LIGHTS}]; uniform int u_lights;
+    uniform vec3 u_sun, u_view; uniform vec4 u_lp[${MAX_LIGHTS}]; uniform vec3 u_lc[${MAX_LIGHTS}]; uniform int u_lights;
     float shadow(vec3 w, vec3 n) {
       vec3 p = (u_light * vec4(w + n * 0.025, 1.0)).xyz * 0.5 + 0.5;
       if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) return 1.0;
@@ -61,7 +61,7 @@ globalThis.TD = globalThis.TD || {};
       return s / 9.0;
     }
     void main() {
-      vec3 n = normalize(v_n), view = vec3(0.612, 0.5, 0.612), base = v_c.rgb;
+      vec3 n = normalize(v_n), view = u_view, base = v_c.rgb;
       float rough = v_m.x, metal = v_m.y, kind = v_m.w, sheen = 1.0;
       if (kind > 0.5) {
         vec3 a = abs(n);
@@ -403,12 +403,12 @@ globalThis.TD = globalThis.TD || {};
       this.glow([[x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r]], [[-1, -1], [1, -1], [1, 1], [-1, 1]], color, alpha, kind, additive, extra);
     }
     facing(x, y, z, w, h, color, alpha, kind, extra) {
-      const at = (a, b) => [x + RIGHT[0] * a + UP[0] * b, y + UP[1] * b, z + RIGHT[2] * a + UP[2] * b];
+      const U = this.up, at = (a, b) => [x + RIGHT[0] * a + U[0] * b, y + U[1] * b, z + RIGHT[2] * a + U[2] * b];
       this.glow([at(-w, -h), at(w, -h), at(w, h), at(-w, h)], [[-1, -1], [1, -1], [1, 1], [-1, 1]], color, alpha, kind, 1, extra);
     }
     beam(a, b, width, color, alpha) {
       // Breite quer zur Strecke, in der Bildebene
-      const d = b.map((v, k) => v - a[k]), v = [0.612, 0.5, 0.612];
+      const d = b.map((v, k) => v - a[k]), { view: v } = TD.tilt;
       let s = [d[1] * v[2] - d[2] * v[1], d[2] * v[0] - d[0] * v[2], d[0] * v[1] - d[1] * v[0]];
       const l = Math.hypot(...s) || 1; s = s.map((q) => q / l * width);
       const m = (p, k) => p.map((q, i) => q + s[i] * k);
@@ -535,7 +535,7 @@ globalThis.TD = globalThis.TD || {};
     compose(game, view, dt) {
       const { map } = game, time = this.clock;
       for (const m of Object.values(this.meshes)) { m.sets[1].batch.count = 0; m.sets[2].batch.count = 0; }
-      this.glowCount = 0; this.lights = [];
+      this.glowCount = 0; this.lights = []; this.up = up();
       const top = (c) => (map.grid[c.y][c.x] === PATH ? LOW : 0) + 0.014;
 
       // Wege der nächsten Welle
@@ -607,7 +607,7 @@ globalThis.TD = globalThis.TD || {};
       }
 
       // Nur die nächstgelegenen Kerzen rechnen mit, Effekte haben Vorrang
-      const cx = this.cam.x / 64, cy = this.cam.y / 32, fx = cx + cy, fz = cy - cx;
+      const cx = this.cam.x / 64, cy = this.cam.y / TD.tilt.h, fx = cx + cy, fz = cy - cx;
       const room = [MAX_LIGHTS, 11, 7][this.level];
       const moving = this.lights.sort((a, b) => Math.max(...b.c) - Math.max(...a.c)).slice(0, room - 4);
       flicker.sort((a, b) => Math.hypot(a.x - fx, a.z - fz) - Math.hypot(b.x - fx, b.z - fz));
@@ -656,6 +656,7 @@ globalThis.TD = globalThis.TD || {};
       gl.depthMask(true);
       const camera = (u) => {
         gl.uniform2f(u.u_cam, cam.x, cam.y);
+        gl.uniform2f(u.u_tilt, TD.tilt.h / 2, TD.tilt.unit); gl.uniform3fv(u.u_view, TD.tilt.view);
         gl.uniform2f(u.u_scale, cam.zoom * 2 / this.w, cam.zoom * 2 / this.h);
         gl.uniform2f(u.u_shift, jolt * 2 / this.w, 1 - this.focusY * 2 / this.h);
       };
@@ -720,7 +721,7 @@ globalThis.TD = globalThis.TD || {};
       g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0); g.clearRect(0, 0, this.w, this.h);
       const z = cam.zoom * this.ratio;
       g.setTransform(z, 0, 0, z, this.w / 2 * this.ratio - cam.x * z, this.focusY * this.ratio - cam.y * z);
-      const place = (p, h) => { const c = TD.iso(p.x, p.y); return [c.x, c.y - h * UNIT]; };
+      const place = (p, h) => { const c = TD.iso(p.x, p.y); return [c.x, c.y - h * TD.tilt.unit]; };
       for (const e of game.enemies) {
         const [x, y] = place(game.positionOf(e), TOP[e.type] + LOW), ratio = e.hp / e.maxHp;
         if (e.type !== 'die' && ratio < 1) {
@@ -754,8 +755,9 @@ globalThis.TD = globalThis.TD || {};
       Object.assign(this, { w: W, h: H, insets: { top: 0, bottom: 0 } });
       this.board.width = W; this.board.height = H;
       const tall = { pawn: 0.99, knight: 1.17, bishop: 1.29, rook: 1.1 }[type];
-      const zoom = H / 74;
-      Object.assign(this.cam, { x: 0, y: -tall * UNIT / 2 + 3, zoom });
+      const zoom = H / 74, tilt = TD.tilt.h;
+      TD.tilt.set(32);
+      Object.assign(this.cam, { x: 0, y: -tall * TD.tilt.unit / 2 + 3, zoom });
       if (!this.lightMatrix) this.lightMatrix = new Float32Array(16);
       const sets = Object.values(this.meshes).map((m) => m.sets[0].batch.count);
       for (const m of Object.values(this.meshes)) m.sets.forEach((s) => { s.batch.count = 0; });
@@ -764,6 +766,7 @@ globalThis.TD = globalThis.TD || {};
       this.addPiece({ type, level: 1 }, 0, 0, 0);
       this.flat(0, 0, 0, 1.1, [1, 0.5, 0.16], 0.28, K.soft);
       this.paint(0);
+      TD.tilt.set(tilt);
       canvas.getContext('2d').drawImage(this.board, 0, 0);
       Object.values(this.meshes).forEach((m, k) => { m.sets[0].batch.count = sets[k]; });
       Object.assign(this, { w: keep.w, h: keep.h, insets: keep.insets }); Object.assign(this.cam, keep.cam);

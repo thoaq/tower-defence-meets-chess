@@ -29,9 +29,11 @@
     sound.setVolumes({ effects: settings.effects / 100, music: settings.music / 100, muted: settings.muted });
     $('sound').textContent = settings.muted ? 'Ton aus' : 'Ton an';
     $('sound').setAttribute('aria-pressed', String(!settings.muted));
+    $('sound-on').checked = !settings.muted;
   };
   const toggleSound = () => { settings.muted = !settings.muted; saveSettings(); applySound(); sound.play('click'); };
   for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, () => sound.unlock(), true);
+  $('sound-on').addEventListener('change', toggleSound);
   for (const key of ['effects', 'music']) {
     $('vol-' + key).value = settings[key];
     $('vol-' + key).addEventListener('input', (e) => { settings[key] = Number(e.target.value); saveSettings(); applySound(); });
@@ -80,8 +82,10 @@
   const randomSeed = () => Math.floor(Math.random() * TD.SEED_MAX);
 
   function measure() {
+    // Die Figurenauswahl steht im Querformat des Handys am linken Rand
+    const beside = innerHeight <= 460;
     view.insets.top = $('top').offsetHeight + 6;
-    view.insets.bottom = $('bottom').offsetHeight + 6;
+    view.insets.bottom = beside ? 12 : $('bottom').offsetHeight + 6;
     view.resize();
   }
 
@@ -89,14 +93,15 @@
   function hint(text, seconds = 2.5) { $('hint').textContent = text; $('hint').hidden = !text; hintTimer = seconds; }
 
   $('shop').innerHTML = Object.entries(C.pieces).map(([type, p], i) => `
-    <button class="card" id="buy-${type}" data-type="${type}" aria-pressed="false" title="${p.text} (Taste ${i + 1})">
-      <canvas width="112" height="128"></canvas><span><b>${p.name}</b><i>${p.cost} ${p.cost === 1 ? 'Punkt' : 'Punkte'}</i></span>
+    <button class="card" id="buy-${type}" data-type="${type}" aria-pressed="false" aria-label="${p.name}, ${p.cost} Punkte" title="${p.text} (Taste ${i + 1})">
+      <canvas width="112" height="128"></canvas><span><b>${p.name}</b><i>${p.cost}<em> ${p.cost === 1 ? 'Punkt' : 'Punkte'}</em></i></span>
     </button>`).join('');
   document.querySelectorAll('.card').forEach((b) => {
     view.icon(b.querySelector('canvas'), b.dataset.type);
     b.addEventListener('click', () => chooseShop(b.dataset.type));
   });
 
+  const compact = matchMedia('(max-width: 620px), (max-height: 460px)');
   function setText(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
 
   function refresh() {
@@ -112,16 +117,17 @@
     }
     $('undo').disabled = !prep || !game.history.length;
     if (prep) {
-      setText('go-main', 'Welle starten');
+      setText('go-main', compact.matches ? 'Start' : 'Welle starten');
       const bonus = game.earlyBonus;
-      setText('go-sub', game.timed ? `${Math.ceil(game.prepLeft)} s${bonus ? `, jetzt +${bonus}` : ''}` : 'ohne Zeitlimit');
+      setText('go-sub', game.timed ? `${Math.ceil(game.prepLeft)} s${bonus ? (compact.matches ? ` · +${bonus}` : `, jetzt +${bonus}`) : ''}` : compact.matches ? '' : 'ohne Zeitlimit');
     } else {
-      setText('go-main', `Tempo ${speed}×`);
+      setText('go-main', compact.matches ? `${speed}×` : `Tempo ${speed}×`);
       setText('go-sub', slow() || lesson ? 'Zeitlupe' : `noch ${game.queue ? game.queue.length + game.enemies.length : 0} Gegner`);
     }
     $('go').classList.toggle('urgent', prep && game.timed && game.prepLeft <= 10);
 
-    // Infozeile
+    // Infozeile; auf dem Handy erscheint sie nur, wenn etwas gewählt ist
+    Object.assign($('hud').dataset, { phase: game.phase, chosen: selection?.piece ? 'piece' : selection?.shop && !ghost ? 'shop' : '' });
     const p = selection?.piece;
     $('sell').hidden = !(p && prep);
     showUpgrades(prep ? p : null);
@@ -130,7 +136,7 @@
         ? (prep ? '' : game.captureAllowed ? (game.captureTargets(p).length ? 'Gegner mit gelbem Pfeil antippen zum Schlagen.' : 'Ziehen, oder auf einen Gegner in Reichweite warten.') : 'Grünes Feld wählen zum Ziehen.')
         : 'Keine Züge mehr in dieser Welle.'}`);
       setText('sell', `Verkaufen +${game.sellValue(p)}`);
-    } else if (selection?.shop) setText('info', C.pieces[selection.shop].text + '. Bauplatz wählen.');
+    } else if (selection?.shop) setText('info', `${C.pieces[selection.shop].name}: ${C.pieces[selection.shop].text}. Bauplatz wählen.`);
     else if (prep) {
       const count = {};
       for (const s of wave.spawns) count[s.type] = (count[s.type] || 0) + 1;
@@ -224,7 +230,7 @@
     const z = view.cam.zoom;
     return [...game.pieces].sort((a, b) => (b.x + b.y) - (a.x + a.y)).find((p) => {
       const s = view.toScreen(p.x, p.y);
-      return Math.abs(sx - s.x) < 13 * z && sy < s.y + 7 * z && sy > s.y - 44 * z;
+      return Math.abs(sx - s.x) < 13 * z && sy < s.y + 7 * z && sy > s.y - 44 * z * TD.tilt.unit / 39.2;
     });
   }
   function targetAt(sx, sy) {
@@ -337,7 +343,12 @@
   });
   // Leertaste soll nicht zusätzlich den zuletzt angeklickten Knopf auslösen
   document.querySelectorAll('#hud button').forEach((b) => b.addEventListener('pointerup', () => setTimeout(() => b.blur())));
-  addEventListener('resize', () => { measure(); view.clamp(map.n); });
+  addEventListener('resize', () => {
+    // Nach dem Drehen wieder das ganze Brett zeigen, außer man war nah herangezoomt
+    const whole = view.cam.zoom < view.fitZoom(map.n) * 1.15;
+    measure();
+    if (whole) view.fit(map.n); else view.clamp(map.n);
+  });
 
   $('sound').addEventListener('click', toggleSound);
 

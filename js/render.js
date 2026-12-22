@@ -4,7 +4,8 @@
 globalThis.TD = globalThis.TD || {};
 
 (() => {
-  const TW = 64, TH = 32;        // Feldgröße bei Zoom 1
+  const TW = 64;                 // Feldbreite bei Zoom 1
+  let TH = 32;                   // Feldhöhe, hängt von der Kameraneigung ab
   const PATH_DROP = 7;           // der Weg liegt etwas tiefer
   const { HOLE, BUILD, PATH, KING } = TD.CELL;
   const CONE_COLORS = [['#ff6b5e', '#a8231f'], ['#ffc93c', '#a86a00'], ['#4cc2ff', '#0f5f96'], ['#b58bff', '#5a35a6']];
@@ -15,6 +16,10 @@ globalThis.TD = globalThis.TD || {};
 
   const iso = (x, y) => ({ x: (x - y) * TW / 2, y: (x + y) * TH / 2 });
   TD.iso = iso;
+  // Neigung: 32 = flach (Querformat), größer = steiler von oben (Hochformat).
+  // unit = Bildpunkte je Höheneinheit, view = Richtung zur Kamera
+  TD.tilt = { set(h) { TH = h; const s = h / TW, c = Math.sqrt(1 - s * s); Object.assign(TD.tilt, { h, unit: 45.2548 * c, sin: s, cos: c, view: [c * Math.SQRT1_2, s, c * Math.SQRT1_2] }); } };
+  TD.tilt.set(32);
 
   // ---- Figuren aus einfachen Drehkörpern ----
   // profile: Liste [Höhe, Radius] von unten nach oben
@@ -166,6 +171,10 @@ globalThis.TD = globalThis.TD || {};
     resize() {
       this.ratio = Math.min(2, devicePixelRatio || 1);
       this.w = innerWidth; this.h = innerHeight;
+      // Im Hochformat steiler von oben schauen: die Felder werden höher und besser antippbar
+      const before = TH;
+      TD.tilt.set(this.w < this.h * 0.85 ? 50 : 32);
+      this.cam.y *= TH / before; this.goal = null;
       this.canvas.width = this.w * this.ratio; this.canvas.height = this.h * this.ratio;
       this.mini.width = this.mini.clientWidth * this.ratio; this.mini.height = this.mini.clientHeight * this.ratio;
     }
@@ -173,7 +182,7 @@ globalThis.TD = globalThis.TD || {};
     // ---- Kamera ----
     get focusY() { return (this.insets.top + this.h - this.insets.bottom) / 2; }
     fitZoom(n) {
-      const w = this.w / (n * TW + 40), h = (this.h - this.insets.top - this.insets.bottom) / (n * TH + 80);
+      const w = this.w / (n * TW + (this.w < 620 ? 10 : 40)), h = (this.h - this.insets.top - this.insets.bottom) / (n * TH + 80);
       return Math.min(1.5, w, h);
     }
     fit(n) {

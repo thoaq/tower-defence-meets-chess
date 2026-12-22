@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <title>Tower Defence Meets Chess</title>
 <meta name="claude:search" content="Tower-Defence-Spiel mit Schachfiguren. Ein edles Holzbrett schwebt bei Kerzenlicht im Dunkeln. Man platziert Bauern, Springer, Läufer und Türme auf einem isometrischen Zufallsbrett, zieht sie nach Schachregeln und verteidigt den König gegen Spielkegel, Würfel, Go-, Dame- und Dominosteine.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0810">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tower Chess">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&family=Marcellus&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,10 +28,10 @@
       <div class="moves"><dt>Züge</dt><dd id="s-moves">3</dd></div>
     </dl>
     <nav>
-      <button id="undo" title="Rückgängig (U)">Zurück</button>
-      <button id="overview" title="Ganzes Brett / Nahansicht (M)">Ansicht</button>
+      <button id="undo" title="Rückgängig (U)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h9a6 6 0 0 1 0 12h-3"/></svg><span>Zurück</span></button>
+      <button id="overview" title="Ganzes Brett / Nahansicht (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Ansicht</span></button>
       <button id="sound" title="Ton an oder aus (T)" aria-pressed="true">Ton an</button>
-      <button id="menu-button" title="Pause und Menü (P)">Pause</button>
+      <button id="menu-button" title="Pause und Menü (P)" aria-label="Pause und Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>Pause</span></button>
     </nav>
   </header>
   <canvas id="mini" aria-label="Minikarte"></canvas>
@@ -61,6 +69,7 @@
     <button class="primary" type="submit">Neues Spiel</button>
   </form>
   <div class="volumes">
+    <label class="mute"><input type="checkbox" id="sound-on"> Ton an</label>
     <label>Effekte <input type="range" id="vol-effects" min="0" max="100" step="5"></label>
     <label>Musik <input type="range" id="vol-music" min="0" max="100" step="5"></label>
   </div>

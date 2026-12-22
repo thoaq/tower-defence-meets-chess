@@ -34,6 +34,7 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 .moves dd { color: var(--mint); }
 #top nav { display: flex; gap: 6px; }
 
+#top nav svg { display: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #mini { position: absolute; right: 10px; top: 68px; width: 176px; height: 94px; background: rgba(20, 11, 12, .78); border: 1px solid var(--brass-dim); border-radius: 10px; cursor: pointer; touch-action: none; }
 #hint { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 7px 18px; border-radius: 20px; background: var(--ink); color: var(--dark); font-weight: 700; text-align: center; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); pointer-events: none !important; }
 
@@ -46,6 +47,7 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 .card b, .card i, #go b, #go i { display: block; line-height: 1.2; }
 .card b { font: 18px/1.2 var(--title); }
 .card i { font-size: 15px; color: var(--soft); }
+.card em { font-style: normal; }
 .card[aria-pressed=true] { background: linear-gradient(#8a5a2c, #5f3a1a); border-color: var(--flame); box-shadow: 0 0 0 1px var(--flame), 0 0 18px rgba(255, 180, 80, .4); }
 .card[aria-pressed=true] i { color: var(--ink); }
 #go { min-width: 170px; }
@@ -79,6 +81,8 @@ fieldset input:focus-visible + span { outline: 3px solid var(--mint); outline-of
 .volumes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(185, 138, 69, .3); }
 .volumes label { color: var(--soft); }
 .volumes input { display: block; width: 100%; height: 34px; margin: 0; accent-color: var(--flame); cursor: pointer; }
+.volumes .mute { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; min-height: 36px; color: var(--ink); cursor: pointer; }
+.volumes .mute input { display: inline-block; width: 20px; height: 20px; }
 details { margin-top: 14px; }
 summary { cursor: pointer; min-height: 32px; color: var(--flame); }
 details ul { margin: 6px 0 0; padding-left: 18px; }
@@ -95,36 +99,55 @@ details li { margin-bottom: 6px; }
   #go { min-width: 150px; }
   #hint { max-width: calc(100vw - 390px); }
 }
-@media (max-width: 620px) {
-  #top { padding: 8px; }
-  #top dl div { padding: 0 8px; }
+/* Handy: Leisten schweben als kleine Knöpfe über dem Brett. Unten rechts bleibt
+   frei, dort blendet Netlify sein Abzeichen ein. */
+@media (max-width: 620px), (max-height: 460px) {
+  :root { --l: calc(8px + env(safe-area-inset-left)); --r: calc(8px + env(safe-area-inset-right)); --t: calc(8px + env(safe-area-inset-top)); --b: calc(8px + env(safe-area-inset-bottom)); }
+  #top { padding: var(--t) var(--r) 0 var(--l); height: calc(var(--t) + 48px); align-items: start; }
+  #top dl { padding: 3px 2px; height: 48px; width: calc(100% - 158px); max-width: 260px; }
+  #top dl div { flex: 1; padding: 0; }
+  dt { font-size: 12px; }
   dd { font-size: 20px; }
-  #top nav { gap: 5px; }
-  #top nav button { padding: 4px 6px; font-size: 15px; }
-  #mini { width: 132px; height: 70px; }
-  #bottom { grid-template-columns: 1fr; padding: 8px; }
-  #line { flex-wrap: wrap; gap: 6px 8px; }
+  #top nav button { position: absolute; width: 44px; height: 44px; min-height: 0; padding: 0; display: grid; place-content: center; }
+  #top nav span { display: none; }
+  #top nav svg { display: block; }
+  #top nav #sound { display: none; }
+  #menu-button { top: var(--t); right: var(--r); height: 48px !important; }
+  #overview { top: calc(var(--t) + 56px); left: var(--l); }
+  #undo { top: calc(var(--t) + 56px); left: calc(var(--l) + 50px); }
+  #undo:disabled { visibility: hidden; }
+  #go { position: absolute; top: var(--t); right: calc(var(--r) + 50px); width: 100px; min-width: 0; height: 48px; padding: 0 4px; }
+  #go b { font-size: 18px; }
+  #go i { font-size: 14px; }
+  #mini { top: calc(var(--t) + 56px); right: var(--r); width: 108px; height: 78px; }
+  #hint { top: calc(var(--t) + 142px); max-width: calc(100vw - 24px); font-size: 16px; padding: 6px 14px; }
+
+  #bottom { display: block; padding: 0 var(--r) var(--b) var(--l); background: none; border: 0; box-shadow: none; pointer-events: none; }
+  #bottom > * { pointer-events: auto; }
+  #shop { display: flex; gap: 5px; width: max-content; }
+  #hud[data-phase=wave] #shop { visibility: hidden; }
+  .card { display: block; position: relative; width: 54px; height: 62px; min-height: 0; padding: 0; }
+  .card canvas { width: 100%; height: 100%; border: 0; object-fit: cover; }
+  .card b, .card em { display: none; }
+  .card i { position: absolute; right: 3px; bottom: 3px; min-width: 20px; padding: 0 5px; border-radius: 10px; background: #ffc95f; color: var(--dark); font-size: 15px; font-weight: 700; line-height: 20px; text-align: center; }
+  .card[aria-pressed=true] i { color: var(--dark); }
+
+  #line { display: none; position: absolute; left: var(--l); right: var(--r); bottom: calc(var(--b) + 70px); flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; background: rgba(38, 21, 15, .95); border: 1px solid var(--brass-dim); border-radius: 12px; font-size: 16px; line-height: 1.25; }
+  #hud:is([data-chosen=piece], [data-chosen=shop]) #line { display: flex; }
+  #hud[data-phase=wave] #line { bottom: calc(var(--b) + 40px); }
   #info { flex: 1 0 100%; }
   #sell, .up { flex: 1 1 auto; min-height: 44px; padding: 2px 8px; }
-  #shop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .card { padding: 0 0 4px; gap: 2px; flex-direction: column; text-align: center; }
-  .card canvas { width: 100%; height: 64px; object-fit: contain; background: #1c1220; border-right: 0; border-bottom: 1px solid var(--brass-dim); }
-  .card b { font-size: 16px; }
-  .card i { font-size: 14px; }
-  #hint { top: 146px; max-width: 92vw; }
+
   dialog { padding: 20px; }
   h1 { font-size: 32px; }
 }
-@media (max-width: 460px) { #top { flex-direction: column; align-items: stretch; } #top dl { justify-content: space-between; } #top dl div { flex: 1; } #top nav button { flex: 1; } #mini { top: 120px; } #hint { top: 198px; } }
+/* Handy quer: Figurenauswahl am linken Rand, Brett über die volle Höhe */
 @media (max-height: 460px) {
-  #top { padding: 5px 7px; }
-  dd { font-size: 20px; }
-  #mini { top: 58px; width: 120px; height: 64px; }
-  #hint { top: 60px; max-width: 60vw; }
-  #bottom { padding: 3px 7px 5px; gap: 3px 8px; }
-  #line { min-height: 32px; font-size: 16px; }
-  #sell, .up { min-height: 32px; }
-  .card canvas { width: 40px; height: 46px; }
-  .card { gap: 7px; padding-right: 11px; }
+  #shop { position: absolute; left: var(--l); top: calc(var(--t) + 56px); flex-direction: column; gap: 5px; }
+  .card { width: 52px; height: 56px; }
+  #overview { left: auto; right: calc(var(--r) + 116px); }
+  #undo { left: auto; right: calc(var(--r) + 166px); top: calc(var(--t) + 56px); }
+  #hint { top: calc(var(--t) + 56px); max-width: calc(100vw - 460px); }
+  #line, #hud[data-phase=wave] #line { left: calc(var(--l) + 62px); right: auto; bottom: var(--b); max-width: 420px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
