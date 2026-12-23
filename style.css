@@ -35,11 +35,11 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 #top nav { display: flex; gap: 6px; }
 
 #top nav svg { display: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#mini { position: absolute; right: 10px; top: 68px; width: 176px; height: 94px; background: rgba(20, 11, 12, .78); border: 1px solid var(--brass-dim); border-radius: 10px; cursor: pointer; touch-action: none; }
-#hint { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 7px 18px; border-radius: 20px; background: var(--ink); color: var(--dark); font-weight: 700; text-align: center; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); pointer-events: none !important; }
+#mini { position: absolute; right: 10px; top: 78px; width: 176px; height: 94px; background: rgba(20, 11, 12, .78); border: 1px solid var(--brass-dim); border-radius: 10px; cursor: pointer; touch-action: none; }
+#hint { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); width: max-content; max-width: 92vw; margin: 0; padding: 7px 18px; border-radius: 20px; background: var(--ink); color: var(--dark); font-weight: 700; text-align: center; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); pointer-events: none !important; }
 
-#bottom { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--brass); box-shadow: 0 -8px 26px rgba(0, 0, 0, .5); }
-#line { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-height: 36px; }
+#bottom { display: grid; gap: 6px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--brass); box-shadow: 0 -8px 26px rgba(0, 0, 0, .5); }
+#line { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 #sell, .up { min-height: 36px; padding: 2px 13px; }
 #shop { display: flex; gap: 8px; }
 .card { display: flex; align-items: center; gap: 10px; padding: 0 16px 0 0; overflow: hidden; text-align: left; }
@@ -50,7 +50,8 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 .card em { font-style: normal; }
 .card[aria-pressed=true] { background: linear-gradient(#8a5a2c, #5f3a1a); border-color: var(--flame); box-shadow: 0 0 0 1px var(--flame), 0 0 18px rgba(255, 180, 80, .4); }
 .card[aria-pressed=true] i { color: var(--ink); }
-#go { min-width: 170px; }
+/* Oben statt unten rechts: dort liegt das Netlify-Abzeichen */
+#go { min-width: 170px; min-height: 58px; padding-block: 4px; margin-left: auto; }
 #go b { font: 20px/1.2 var(--title); }
 #go { position: relative; overflow: hidden; }
 #go::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: #0d8f7c; transform: scaleX(var(--slow, 0)); transform-origin: left; }
@@ -117,17 +118,25 @@ details li { margin-bottom: 6px; }
 #end b { user-select: text; -webkit-user-select: text; }
 @media (min-width: 1000px) { #menu { margin-left: 5vw; } }
 
+@media (max-width: 1000px) {
+  #top dl div { padding: 0 10px; }
+  #top nav button { padding: 6px 10px; }
+  #top nav span { display: none; }
+  #top nav svg { display: block; }
+  #go { min-width: 146px; }
+}
 @media (max-width: 900px) {
   #shop { gap: 6px; }
   .card { gap: 7px; padding-right: 9px; }
   .card canvas { width: 42px; height: 58px; }
-  .card i { white-space: nowrap; }
-  #go { min-width: 150px; }
+  /* Nur Bild und Preis, damit rechts Platz für das Abzeichen bleibt */
+  .card b, .card em { display: none; }
+  .card i { font-size: 18px; font-weight: 700; color: var(--ink); }
   #hint { max-width: calc(100vw - 390px); }
 }
 /* Handy: Leisten schweben als kleine Knöpfe über dem Brett. Unten rechts bleibt
    frei, dort blendet Netlify sein Abzeichen ein. */
-@media (max-width: 620px), (max-height: 460px) {
+@media (max-width: 700px), (max-height: 460px) {
   :root { --l: calc(8px + env(safe-area-inset-left)); --r: calc(8px + env(safe-area-inset-right)); --t: calc(8px + env(safe-area-inset-top)); --b: calc(8px + env(safe-area-inset-bottom)); }
   #top { padding: var(--t) var(--r) 0 var(--l); height: calc(var(--t) + 48px); align-items: start; }
   #top dl { padding: 3px 2px; height: 48px; width: calc(100% - 158px); max-width: 260px; }
@@ -142,7 +151,7 @@ details li { margin-bottom: 6px; }
   #overview { top: calc(var(--t) + 56px); left: var(--l); }
   #undo { top: calc(var(--t) + 56px); left: calc(var(--l) + 50px); }
   #undo:disabled { visibility: hidden; }
-  #go { position: absolute; top: var(--t); right: calc(var(--r) + 50px); width: 100px; min-width: 0; height: 48px; padding: 0 4px; }
+  #go { position: absolute; top: var(--t); right: calc(var(--r) + 50px); width: 100px; min-width: 0; height: 48px; min-height: 0; padding: 0 4px; }
   #go b { font-size: 18px; }
   #go i { font-size: 14px; }
   #mini { top: calc(var(--t) + 56px); right: var(--r); width: 108px; height: 78px; }
@@ -180,10 +189,10 @@ details li { margin-bottom: 6px; }
   #brief[open] { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   #brief-picture { height: 190px; object-fit: contain; background: #1c1220; }
 }
-@media (max-width: 620px) and (min-height: 461px) {
+@media (max-width: 700px) and (min-height: 461px) {
   /* Fünf Figuren: über das Netlify-Abzeichen rücken */
-  #hud[data-cards="5"] #bottom { padding-bottom: calc(var(--b) + 42px); }
-  #hud[data-cards="5"] #line { bottom: calc(var(--b) + 112px); }
+  #hud[data-cards="5"] #bottom { padding-bottom: calc(var(--b) + 56px); }
+  #hud[data-cards="5"] #line { bottom: calc(var(--b) + 126px); }
 }
 @media (max-height: 460px) { #hud[data-cards="5"] .card { height: 48px; } #hud[data-cards="5"] #shop { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

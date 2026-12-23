@@ -123,7 +123,7 @@
     b.addEventListener('click', () => chooseShop(b.dataset.type));
   });
 
-  const compact = matchMedia('(max-width: 620px), (max-height: 460px)');
+  const compact = matchMedia('(max-width: 700px), (max-height: 460px)');
   function setText(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
 
   function refresh() {
