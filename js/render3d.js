@@ -137,7 +137,7 @@ globalThis.TD = globalThis.TD || {};
     }`;
   const QUAD_VS = HEAD + 'out vec2 v_u; void main() { v_u = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(v_u * 2.0 - 1.0, 0.9999, 1.0); }';
   const SKY_FS = HEAD + `
-    in vec2 v_u; out vec4 o; uniform sampler2D u_noise; uniform float u_time, u_aspect; uniform vec2 u_pan;
+    in vec2 v_u; out vec4 o; uniform sampler2D u_noise; uniform float u_time, u_aspect, u_alarm; uniform vec2 u_pan;
     void main() {
       vec2 p = (v_u - 0.5) * vec2(u_aspect, 1.0), q = p + u_pan;
       float a = texture(u_noise, q * 0.22 + u_time * 0.0022).a, b = texture(u_noise, q * 0.5 - vec2(u_time * 0.004, 0.0)).a;
@@ -145,6 +145,7 @@ globalThis.TD = globalThis.TD || {};
       vec3 c = mix(vec3(0.030, 0.014, 0.034), vec3(0.006, 0.006, 0.016), smoothstep(0.0, 0.85, length(p)));
       c += vec3(0.042, 0.017, 0.022) * exp(-dot(p, p) * 3.5);
       c += mist * mix(vec3(0.045, 0.018, 0.060), vec3(0.008, 0.040, 0.052), smoothstep(0.1, 0.9, v_u.x + b * 0.3)) * (0.22 + 0.3 * (1.0 - v_u.y));
+      c = c * mix(vec3(1.0), vec3(0.9, 0.35, 0.35), u_alarm) + u_alarm * vec3(0.20, 0.003, 0.004) * (0.25 + 0.5 * mist + 0.75 * smoothstep(0.1, 0.9, length(p)));
       o = vec4(c, 1.0);
     }`;
   const BRIGHT_FS = HEAD + `
@@ -669,7 +670,7 @@ globalThis.TD = globalThis.TD || {};
       bind(0, this.noise);
       let at = use('sky');
       gl.depthMask(false); gl.bindVertexArray(this.empty);
-      gl.uniform1i(at.u_noise, 0); gl.uniform1f(at.u_time, this.calm ? 0 : this.clock); gl.uniform1f(at.u_aspect, this.w / this.h);
+      gl.uniform1i(at.u_noise, 0); gl.uniform1f(at.u_time, this.calm ? 0 : this.clock); gl.uniform1f(at.u_aspect, this.w / this.h); gl.uniform1f(at.u_alarm, this.alarm || 0);
       gl.uniform2f(at.u_pan, cam.x / 2600, -cam.y / 2600);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.depthMask(true);
@@ -728,6 +729,7 @@ globalThis.TD = globalThis.TD || {};
       this.shake = Math.max(0, this.shake - dt * 3); this.hurtGlow = Math.max(0, this.hurtGlow - dt * 1.6);
       if (this.map !== map) this.buildBoard(map);
       this.moveCamera(dt); this.clamp(map.n);
+      this.alarm = this.alarmGlow(dt);
       this.watchSpeed(dt);
       this.compose(game, view, dt);
       this.paint(Math.sin(this.clock * 60) * this.shake * 5);

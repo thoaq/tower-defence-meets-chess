@@ -181,6 +181,7 @@ globalThis.TD = globalThis.TD || {};
       this.effects = [];
       this.clock = 0;
       this.shake = 0;
+      this.alarmAge = 9; // Sekunden seit Beginn der Sirene
       this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.resize();
     }
@@ -292,6 +293,17 @@ globalThis.TD = globalThis.TD || {};
       g.restore();
     }
 
+    // Rotes Glühen im Takt der Sirene: zwei Wellen mit Höhepunkt bei 0,6 und 1,6 Sekunden
+    alarmGlow(dt) {
+      this.alarmAge += dt;
+      const t = this.alarmAge;
+      if (t > 2.6) return 0;
+      if (this.calm) return 0.45 * Math.min(1, t * 2, (2.6 - t) * 2);
+      const wave = (peak) => Math.max(0, 1 - Math.abs(t - peak) / 0.62);
+      const v = Math.min(1, wave(0.6) + wave(1.6));
+      return v * v * (3 - 2 * v);
+    }
+
     moveCamera(dt) {
       if (!this.goal) return;
       const { cam, goal } = this, k = 1 - Math.exp(-dt * 9);
@@ -314,6 +326,7 @@ globalThis.TD = globalThis.TD || {};
       const sky = g.createRadialGradient(this.w / 2, this.h * 0.4, 0, this.w / 2, this.h * 0.4, Math.max(this.w, this.h) * 0.8);
       sky.addColorStop(0, '#4a2f55'); sky.addColorStop(1, '#1d1228');
       g.fillStyle = sky; g.fillRect(0, 0, this.w, this.h);
+      g.fillStyle = `rgba(190, 15, 20, ${this.alarmGlow(dt) * 0.42})`; g.fillRect(0, 0, this.w, this.h);
       const jolt = Math.sin(this.clock * 60) * this.shake * 5;
       const z = cam.zoom * this.ratio;
       g.setTransform(z, 0, 0, z, (this.w / 2 + jolt) * this.ratio - cam.x * z, this.focusY * this.ratio - cam.y * z);

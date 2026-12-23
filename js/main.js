@@ -232,13 +232,16 @@
     return prey ? { text: 'Jetzt diesen Gegner antippen', ...game.positionOf(prey) } : null;
   }
 
+  // Sirene und rotes Glühen kündigen die Welle an
+  function soundAlarm() { sound.play('wave'); view.alarmAge = 0; }
+
   function go() {
     if (paused) return;
     if (game.phase === 'prep') {
       const bonus = game.startWave();
       if (selection?.shop) selection = null;
       ghost = null;
-      sound.play('wave');
+      soundAlarm();
       if (bonus) hint(`Früher Start: +${bonus} ${bonus === 1 ? 'Punkt' : 'Punkte'}`);
     } else if (game.phase === 'wave') speed = speed % 3 + 1;
     refresh();
@@ -509,7 +512,7 @@
     last = now;
     if (!paused && !ended) {
       const before = game.phase;
-      let left = dt * (game.phase === 'prep' ? 1 : slow() || lesson ? C.slowMotion : speed);
+      let left = dt * (game.phase === 'prep' || game.time < 0 ? 1 : slow() || lesson ? C.slowMotion : speed);
       while (left > 0) { const s = Math.min(0.05, left); game.step(s); left -= s; }
       if (before === 'wave' && game.phase === 'prep') { sound.play('clear'); selection = null; ghost = null; const fresh = C.enemies[game.currentWave.newest];
         hint(fresh ? `Neu: ${fresh.name} – ${fresh.text}` : `Welle ${game.wave} abgewehrt. Achte auf die neuen Wege.`, fresh ? 6 : 4);
@@ -517,7 +520,7 @@
       const count = Math.ceil(game.prepLeft);
       if (game.phase === 'prep' && game.timed && count <= 5 && count > 0 && count !== lastTick) sound.play('hurry');
       lastTick = game.phase === 'prep' ? count : 0;
-      if (before === 'prep' && game.phase === 'wave') { sound.play('wave'); if (selection?.shop) selection = null; ghost = null; }
+      if (before === 'prep' && game.phase === 'wave') { soundAlarm(); if (selection?.shop) selection = null; ghost = null; }
       const boss = game.enemies.find((e) => C.enemies[e.type].boss);
       if (boss && bossSeen !== boss.id) { bossSeen = boss.id; hint(`${C.enemies[boss.type].name} greift an!`, 4); sound.play('summon'); }
       teachCapture(dt);
