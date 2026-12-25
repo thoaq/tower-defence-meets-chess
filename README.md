@@ -1,6 +1,8 @@
 # Tower Defence Meets Chess
 
-`index.html` im Browser öffnen. Es ist keine Installation nötig, das Spiel läuft auch ohne Internet (dann mit einer Ersatzschrift).
+**[Jetzt im Browser spielen](https://thoaq.github.io/tower-defence-meets-chess/)**
+
+Oder `index.html` im Browser öffnen. Es ist keine Installation nötig, das Spiel läuft auch ohne Internet (dann mit einer Ersatzschrift).
 
 | Datei | Inhalt |
 |---|---|
