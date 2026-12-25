@@ -61,9 +61,9 @@ TD.CONFIG = {
   // Schwierigkeitsgrad: moves = Züge pro Welle (große Bretter: plus extraMoves),
   // tough = Gegner-Leben ab Welle 1, growth = zusätzlicher Zuwachs pro Welle
   difficulties: {
-    leicht: { moves: 4, tough: 1, growth: 1 },
-    normal: { moves: 3, tough: 1.2, growth: 1.11 },
-    schwer: { moves: 2, tough: 1.35, growth: 1.13 },
+    leicht: { moves: 3, tough: 1.2, growth: 1.11 },
+    normal: { moves: 2, tough: 1.35, growth: 1.13 },
+    schwer: { moves: 2, tough: 1.5, growth: 1.18 }, // ohne Garantie: Karten werden nur bis "normal" geprüft
   },
 
   lives: 10,

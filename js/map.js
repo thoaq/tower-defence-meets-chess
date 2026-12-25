@@ -209,12 +209,12 @@ globalThis.TD = globalThis.TD || {};
       if (spec.waves === Infinity) map.extend = () => map.waves.push(next());
       if (tested >= 0) return map;
       fallback = fallback || map;
-      // Ein simulierter Spieler muss die Karte auf "schwer" und "normal" schaffen können
+      // Ein simulierter Spieler muss die Karte auf "normal" und "leicht" schaffen können. "schwer" bleibt ohne Garantie.
       const passes = (difficulty) => TD.simulate(map, { difficulty, until: spec.waves === Infinity ? 6 : Infinity }).phase !== 'lost';
-      const hard = passes('schwer'), normal = passes('normal');
-      if (hard && normal) return map;
-      // Langsame Geräte: ohne Karten-Code nach vier Sekunden mit "normal" zufrieden sein
-      if (normal) good = good || map;
+      const normal = passes('normal'), easy = passes('leicht');
+      if (normal && easy) return map;
+      // Langsame Geräte: ohne Karten-Code nach vier Sekunden mit "leicht" zufrieden sein
+      if (easy) good = good || map;
       if (!TD.CONFIG.sizes[size] && good && Date.now() - begin > 4000) return good;
     }
     return good || fallback;
