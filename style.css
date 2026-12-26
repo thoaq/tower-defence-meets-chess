@@ -50,7 +50,6 @@ dd { margin: 0; font: 24px/1.1 var(--title); font-variant-numeric: lining-nums t
 .card em { font-style: normal; }
 .card[aria-pressed=true] { background: linear-gradient(#8a5a2c, #5f3a1a); border-color: var(--flame); box-shadow: 0 0 0 1px var(--flame), 0 0 18px rgba(255, 180, 80, .4); }
 .card[aria-pressed=true] i { color: var(--ink); }
-/* Oben statt unten rechts: dort liegt das Netlify-Abzeichen */
 #go { min-width: 170px; min-height: 58px; padding-block: 4px; margin-left: auto; }
 #go b { font: 20px/1.2 var(--title); }
 #go { position: relative; overflow: hidden; }
@@ -129,13 +128,15 @@ details li { margin-bottom: 6px; }
   #shop { gap: 6px; }
   .card { gap: 7px; padding-right: 9px; }
   .card canvas { width: 42px; height: 58px; }
-  /* Nur Bild und Preis, damit rechts Platz für das Abzeichen bleibt */
-  .card b, .card em { display: none; }
-  .card i { font-size: 18px; font-weight: 700; color: var(--ink); }
+  .card em { display: none; }
   #hint { max-width: calc(100vw - 390px); }
 }
-/* Handy: Leisten schweben als kleine Knöpfe über dem Brett. Unten rechts bleibt
-   frei, dort blendet Netlify sein Abzeichen ein. */
+@media (max-width: 780px) {
+  /* Fünf Figuren mit Namen passen hier nicht mehr nebeneinander */
+  .card b { display: none; }
+  .card i { font-size: 18px; font-weight: 700; color: var(--ink); }
+}
+/* Handy: Leisten schweben als kleine Knöpfe über dem Brett. */
 @media (max-width: 700px), (max-height: 460px) {
   :root { --l: calc(8px + env(safe-area-inset-left)); --r: calc(8px + env(safe-area-inset-right)); --t: calc(8px + env(safe-area-inset-top)); --b: calc(8px + env(safe-area-inset-bottom)); }
   #top { padding: var(--t) var(--r) 0 var(--l); height: calc(var(--t) + 48px); align-items: start; }
@@ -159,7 +160,7 @@ details li { margin-bottom: 6px; }
 
   #bottom { display: block; padding: 0 var(--r) var(--b) var(--l); background: none; border: 0; box-shadow: none; pointer-events: none; }
   #bottom > * { pointer-events: auto; }
-  #shop { display: flex; gap: 5px; width: max-content; }
+  #shop { display: flex; gap: 5px; width: max-content; margin-inline: auto; }
   #hud[data-phase=wave] #shop { visibility: hidden; }
   .card { display: block; position: relative; width: 54px; height: 62px; min-height: 0; padding: 0; }
   .card canvas { width: 100%; height: 100%; border: 0; object-fit: cover; }
@@ -169,7 +170,7 @@ details li { margin-bottom: 6px; }
 
   #line { display: none; position: absolute; left: var(--l); right: var(--r); bottom: calc(var(--b) + 70px); flex-wrap: wrap; gap: 6px 8px; padding: 8px 10px; background: rgba(38, 21, 15, .95); border: 1px solid var(--brass-dim); border-radius: 12px; font-size: 16px; line-height: 1.25; }
   #hud:is([data-chosen=piece], [data-chosen=shop]) #line { display: flex; }
-  #hud[data-phase=wave] #line { bottom: calc(var(--b) + 40px); }
+  #hud[data-phase=wave] #line { bottom: var(--b); }
   #info { flex: 1 0 100%; }
   #sell, .up { flex: 1 1 auto; min-height: 44px; padding: 2px 8px; }
 
@@ -188,11 +189,6 @@ details li { margin-bottom: 6px; }
 @media (max-width: 520px) {
   #brief[open] { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   #brief-picture { height: 190px; object-fit: contain; background: #1c1220; }
-}
-@media (max-width: 700px) and (min-height: 461px) {
-  /* Fünf Figuren: über das Netlify-Abzeichen rücken */
-  #hud[data-cards="5"] #bottom { padding-bottom: calc(var(--b) + 56px); }
-  #hud[data-cards="5"] #line { bottom: calc(var(--b) + 126px); }
 }
 @media (max-height: 460px) { #hud[data-cards="5"] .card { height: 48px; } #hud[data-cards="5"] #shop { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
