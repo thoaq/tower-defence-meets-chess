@@ -1,3 +1,0 @@
-# Statische Seite, kein Build noetig
-[build]
-  publish = "."
