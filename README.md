@@ -2,6 +2,8 @@
 
 **[Jetzt im Browser spielen](https://thoaq.github.io/tower-defence-meets-chess/)**
 
+![Eine laufende Welle: Schachfiguren verteidigen den goldenen König gegen Dominosteine, Go-Steine und Damesteine](screenshot.jpg)
+
 Oder `index.html` im Browser öffnen. Es ist keine Installation nötig, das Spiel läuft auch ohne Internet (dann mit einer Ersatzschrift).
 
 | Datei | Inhalt |
@@ -18,3 +20,7 @@ Oder `index.html` im Browser öffnen. Es ist keine Installation nötig, das Spie
 | `style.css` | Aussehen von Menüs und Leisten |
 
 Ein Karten-Code gilt nur, solange die Werte in `config.js` gleich bleiben.
+
+## Lizenz
+
+[MIT](LICENSE)
